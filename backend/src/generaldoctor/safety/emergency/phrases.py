@@ -20,7 +20,9 @@ import re
 from dataclasses import dataclass
 from typing import Iterable, Sequence
 
-_WORD_RE = re.compile(r"^(?:[a-z0-9]+(?:\.[0-9]+)?|,)$")
+from .text import fold
+
+_WORD_RE = re.compile(r"^(?:[^\W_]+(?:\.[0-9]+)?|,)$")
 _DIGITS_RE = re.compile(r"^\d+(?:\.\d+)?$")
 NUM_PLACEHOLDER = "<num>"
 QUANTITY_WORDS = frozenset(
@@ -86,10 +88,14 @@ def compile_phrase(text: str) -> Phrase:
         if body == NUM_PLACEHOLDER:
             slots.append(_Slot(frozenset(), optional, True))
             continue
-        alternatives = body.split("|")
-        for alt in alternatives:
+        alternatives = []
+        for alt in body.split("|"):
+            if alt != alt.lower():
+                raise PhraseSyntaxError(f"phrase words must be lower-case: {alt!r} in {text!r}")
+            alt = fold(alt)
             if not _WORD_RE.match(alt):
                 raise PhraseSyntaxError(f"invalid word {alt!r} in phrase {text!r}")
+            alternatives.append(alt)
         slots.append(_Slot(frozenset(alternatives), optional, False))
     if all(s.optional for s in slots):
         raise PhraseSyntaxError(f"phrase {text!r} has no required word")

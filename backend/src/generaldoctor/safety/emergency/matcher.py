@@ -25,7 +25,7 @@ from .models import (
 )
 from .phrases import PhraseMatch, PhraseSet
 from .rules import TIER_CLARIFY, TIER_SEVERE, Concept, Rule, RuleSet
-from .text import Token, tokenize
+from .text import Token, apply_spelling_variants, tokenize
 
 # Mention levels for rule evaluation.
 _NONE, _PARTIAL, _FULL = 0, 1, 2
@@ -62,6 +62,7 @@ class RawTextMatcher:
         mentions: list[Mention] = []
         for index, item in enumerate(inputs):
             for sentence in tokenize(item.text):
+                sentence = apply_spelling_variants(sentence, self.ruleset.spelling_variants)
                 mentions.extend(self._mentions_in_sentence(item, index, sentence))
 
         matched, clarifications = [], []

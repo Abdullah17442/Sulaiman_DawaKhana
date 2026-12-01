@@ -10,11 +10,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
 
-from .phrases import PhraseSet, PhraseSyntaxError
+from .phrases import PhraseSet, PhraseSyntaxError, compile_phrase
+from .text import fold
 
 DEFAULT_RULES_PATH = Path(__file__).with_name("config") / "emergency_rules.json"
 SUPPORTED_SCHEMA_VERSIONS = frozenset({1})
@@ -143,6 +144,7 @@ class RuleSet:
     rules: tuple[Rule, ...]          # active rules only, in priority order
     messages: Mapping[str, Message]
     sha256: str
+    spelling_variants: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 # --------------------------------------------------------------------------
@@ -234,6 +236,8 @@ def _parse(data: Any, sha256: str | None) -> RuleSet:
 
     context = _parse_context(_obj(d.get("context"), "context"))
     concepts = _parse_concepts(_obj(d.get("concepts"), "concepts"))
+    variants = _parse_spelling_variants(_obj(d.get("normalization", {}), "normalization"),
+                                        context, concepts)
     messages = _parse_messages(_obj(d.get("messages"), "messages"))
     rules = _parse_rules(d.get("rules"), concepts, messages)
 
@@ -255,7 +259,7 @@ def _parse(data: Any, sha256: str | None) -> RuleSet:
         sha256 = hashlib.sha256(
             json.dumps(d, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
     return RuleSet(ruleset_id, version, schema_version, approval, context,
-                   concepts, active, messages, sha256)
+                   concepts, active, messages, sha256, variants)
 
 
 def _parse_context(c: dict) -> ContextLexicon:
@@ -374,3 +378,43 @@ def _parse_rules(raw: Any, concepts: dict, messages: dict) -> list[Rule]:
             approval=_approval(rr.get("clinical_approval"), f"{where}.clinical_approval"),
         ))
     return rules
+
+
+def _words_of(ps: PhraseSet) -> set[str]:
+    return {w for phrase in ps.phrases for slot in phrase.slots for w in slot.words}
+
+
+def _parse_spelling_variants(norm: dict, context: ContextLexicon,
+                             concepts: dict[str, Concept]) -> dict[str, tuple[str, ...]]:
+    """Explicit misspelling -> correct spelling map.
+
+    Safety constraints (ER-02, AC-02.5): a variant may neither rewrite nor
+    produce a negation/time/experiencer/uncertainty cue word, so typo
+    handling can never create or remove a negation. It also may not rewrite
+    a word that the symptom dictionaries already use correctly.
+    """
+    raw = _obj(norm.get("spelling_variants", {}), "normalization.spelling_variants")
+    cue_words = _words_of(context.terminators) | _words_of(context.pseudo_triggers)
+    cue_words |= set(context.severity.negating_words)
+    for cat in context.categories.values():
+        for ps in (cat.forward, cat.backward, cat.bidirectional, cat.terminators):
+            cue_words |= _words_of(ps)
+    concept_words = set()
+    for c in concepts.values():
+        concept_words |= _words_of(c.mentions) | _words_of(c.exclusions)
+    variants: dict[str, tuple[str, ...]] = {}
+    for key, value in raw.items():
+        where = f"normalization.spelling_variants[{key!r}]"
+        _str(value, where)
+        k = fold(key)
+        compile_phrase(k)                       # one valid word
+        if len(k.split()) != 1:
+            raise _invalid(f"{where}: key must be a single word")
+        words = tuple(fold(w) for w in value.split())
+        compile_phrase(" ".join(words))
+        if k in cue_words or any(w in cue_words for w in words):
+            raise _invalid(f"{where}: may not rewrite or produce a context cue word")
+        if k in concept_words:
+            raise _invalid(f"{where}: {k!r} is already a correctly used dictionary word")
+        variants[k] = words
+    return variants
