@@ -8,12 +8,15 @@ It never calls an LLM or any other service as a substitute evaluator.
 
 from __future__ import annotations
 
+import dataclasses
+import logging
 import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
+from .audit import AuditSink, build_audit_record
 from .matcher import RawTextMatcher
 from .messages import GENERIC_URGENT_MESSAGE, MessageResolutionError, resolve_messages
 from .models import (
@@ -26,6 +29,7 @@ from .models import (
 from .rules import REQUIRED_WARNING_SIGNS, RuleConfigError, RuleSet, load_ruleset
 
 ENGINE_VERSION = "0.1.0"
+_log = logging.getLogger(__name__)
 DEFAULT_TIMEOUT_SECONDS = 2.0
 
 # Smoke tests run against every loaded configuration. They are not clinical
@@ -65,11 +69,13 @@ class EmergencySafetyEngine:
         ruleset_loader: Callable[[], Any] | None = None,
         matcher_factory: Callable[[RuleSet], Any] = RawTextMatcher,
         timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+        audit_sink: AuditSink | None = None,
         clock: Callable[[], datetime] | None = None,
     ):
         self._loader = ruleset_loader or (lambda: load_ruleset(rules_path))
         self._matcher_factory = matcher_factory
         self._timeout = timeout_seconds
+        self._audit_sink = audit_sink
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._lock = threading.Lock()
         self._ruleset: RuleSet | None = None
@@ -137,11 +143,28 @@ class EmergencySafetyEngine:
     # -------------------------------------------------------------- evaluation
 
     def evaluate(self, inputs: Any, *, case_id: str | None = None) -> EmergencyEvaluation:
+        box: dict[str, Any] = {}
+        result = self._evaluate(inputs, case_id, box)
+        return self._audit(result, box.get("items"))
+
+    def _audit(self, result: EmergencyEvaluation, items) -> EmergencyEvaluation:
+        if self._audit_sink is None:
+            return result
+        try:
+            self._audit_sink.record(build_audit_record(result, items))
+        except Exception:
+            # Never let an audit failure hide or change urgent guidance.
+            _log.exception("emergency audit write failed for %s", result.evaluation_id)
+            return result
+        return dataclasses.replace(result, audit_recorded=True)
+
+    def _evaluate(self, inputs: Any, case_id: str | None, box: dict) -> EmergencyEvaluation:
         evaluation_id = str(uuid.uuid4())
         sources: tuple[InputSource, ...] = ()
         ruleset: RuleSet | None = None
         try:
             items = _validate_inputs(inputs)
+            box["items"] = items
             sources = tuple(i.source for i in items)
             ruleset, matcher = self._ensure_loaded()
             report = self._run_with_timeout(matcher, items)
