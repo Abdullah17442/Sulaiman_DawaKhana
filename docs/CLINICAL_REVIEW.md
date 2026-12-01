@@ -51,10 +51,18 @@ Each concept's `phrases`, `severe_phrases`, `clarify_phrases` and `exclusion_phr
 * A past mention in a sentence that also has a current marker leads to a clarification question.
 * Question: what time window separates "recent" (still relevant) from "past"?
 
-## F. Symptoms belonging to someone else
-* Text such as "My father/mother/he/she…" is not attributed to the user. It leads to a **clarification question** with a safe next step ("if you or someone with you…").
-* If it is also clearly in the past, it is not an emergency.
-* Question: should a *current* emergency in someone else (for example "my husband collapsed and is unconscious") **match** instead of asking? The current behaviour is to ask, and the message tells the user to seek urgent care.
+## F. Symptoms belonging to someone else (updated for ER-04)
+* Product decision, pending clinical confirmation: a **current** emergency in another person **matches**. Example: "my husband collapsed and is unconscious". It is shown with a draft message addressed to the person helping (`MSG-URGENT-3P-*`).
+* A report that uses a past-event word ("fainted", "had", "experienced", and others; see `context.past_event`) and has no current marker still **asks**. Example: "My father experienced fainting".
+* Clearly historical reports, and family history, do not trigger.
+* Each rule has a `third_person_policy` that can be set to `match_if_current`, `clarify` or `ignore`. All rules are currently `match_if_current`.
+
+## F2. New draft items added during ER work (all need review)
+* **Typo list** (`normalization.spelling_variants`, 43 entries). For example, "breth" is read as "breathe" and "unconcious" as "unconscious". Misspelled contractions are read like the correct form, for example "cnat" as "can't".
+* **Temperature threshold** `T_fever_very_high`: **unset (null)**. Until it is set, a stated temperature counts as "very high" only through words such as "very high".
+* **Unit-plausibility ranges** for numbers with no unit: 30–45 is read as °C and 86–113 as °F. Values outside both ranges are ignored.
+* **Clarification templates.** These cover unclear timing, another person and uncertain wording. Each template names the symptom (`MSG-CLARIFY-TIMING`, `-OTHER`, `-UNCERTAIN`).
+* **Emergency contacts.** The Pakistan entries (Rescue 1122, Edhi 115) ship **unverified**, so they are not shown. Coverage varies by region.
 
 ## G. Unclear and hypothetical symptoms
 * "might", "may", "maybe", "I think", "not sure if", "what if", "if", "worried about" and similar lead to **needs_clarification**, never to no_match.

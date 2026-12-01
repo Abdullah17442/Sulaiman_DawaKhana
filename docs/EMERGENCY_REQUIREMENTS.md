@@ -457,6 +457,21 @@ the engine must keep its current safe behaviour: ask a clarification question, n
 
 ---
 
+## Implementation status (engineering foundations)
+
+| ID | Engineering status | Still needs |
+|---|---|---|
+| ER-01 | **Built.** Temperatures in °F/°C (units, degree words, Urdu/Arabic digits and decimal separator) are normalised to °C and attached to fever mentions. Rule components can compare them against named thresholds. The audit record logs the value, unit and threshold check. | CLIN to set `T_fever_very_high` (currently `null`) and to approve the unit-plausibility ranges. Durations are not parsed yet (needed for ER-05). |
+| ER-02 | **Partly built.** Urdu-script folding, a typo list (43 draft entries), and misspelled contractions are in place. The "I cant breath" miss is fixed. The loader blocks typo corrections from creating negation, time or person words. | Urdu and Roman Urdu medical lexicons (native-speaker and CLIN review), an abbreviation list, and the GSS language groups. |
+| ER-04 | **Built.** Per-rule `third_person_policy`. A current emergency in another person matches, with a helper-addressed message. Past-tense reports with no time marker ask a question. The experiencer is audited. | CLIN to confirm the policy and approve the 10 third-person messages. |
+| ER-05 | Not started. | CLIN time windows per concept, then the policy schema and duration parsing. |
+| ER-07 | **Built.** `emergency_contacts.json` holds the numbers. They are shown only when the entry is verified and not expired, and for the country the caller supplies; otherwise the generic wording is used. | PROD/CLIN to verify the Pakistan entries (shipped unverified) and decide the supported countries. |
+| ER-09 | **Built.** A durable outbox with ordered delivery, a hash chain that stays intact after recovery, and degraded health reporting. A slow store adds no latency. | PROD policy for long audit outages. |
+| ER-10 | **Built.** `all_of`, `any_n_of` and nested groups. | The CLIN combination list. No combinations are shipped. |
+| ER-11 | **Built.** Clarification reasons, reason-specific template messages, and the classification of every mention in the result. | CLIN approval of the 3 template messages. |
+| ER-14 | **Partly built.** GSS harness and metrics. CI fails on any false negative. 100 English seed items, engineering-labelled, 20% held out. | CLIN-reviewed items, Urdu and Roman Urdu groups, scale-up to 1,000 or more items, and clinician validation. |
+| ER-03, 06, 08, 12, 13 | No engineering work possible until decisions are made. | See each requirement. |
+
 ## Proposed order of work
 
 1. **Engineering foundations, no clinical values needed:**
