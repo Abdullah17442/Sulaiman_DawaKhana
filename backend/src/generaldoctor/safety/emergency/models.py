@@ -95,6 +95,7 @@ class RuleOutcome:
     experiencer: str = "self"                       # self / other / mixed
     third_person_urgent_message_id: str | None = None
     thresholds: tuple[ThresholdCheck, ...] = ()
+    clarification_reasons: tuple[str, ...] = ()    # ER-11, most specific first
 
 
 @dataclass(frozen=True)
@@ -164,6 +165,7 @@ class EmergencyEvaluation:
             "ruleVersion": self.rule_set_version,
             "ruleSetSha256": self.rule_set_sha256,
             "triggeringEvidence": [_mention_dict(m) for m in self.triggering_evidence],
+            "mentions": [_mention_dict(m) for m in self.mentions],
             "message": None if self.message is None else _message_dict(self.message),
             "messages": [_message_dict(m) for m in self.messages],
             "evaluatedAt": self.evaluated_at,
@@ -202,6 +204,7 @@ def _outcome_dict(o: RuleOutcome) -> dict:
         "title": o.title,
         "result": o.status.value,
         "experiencer": o.experiencer,
+        "clarificationReasons": list(o.clarification_reasons),
         "clinicalApprovalStatus": o.clinical_approval_status,
         "evidence": [_mention_dict(m) for m in o.evidence],
         "thresholds": [{"name": t.name, "value": t.value, "approvalStatus": t.approval_status,

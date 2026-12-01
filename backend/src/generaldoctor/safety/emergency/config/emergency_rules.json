@@ -539,6 +539,7 @@
       },
       "urgent_message_id": "MSG-URGENT-EMR-001",
       "clarification_message_id": "MSG-CLARIFY-EMR-001",
+      "clarification_label": "chest pain",
       "third_person_policy": "match_if_current",
       "third_person_urgent_message_id": "MSG-URGENT-3P-EMR-001",
       "clinical_approval": {
@@ -564,6 +565,7 @@
       },
       "urgent_message_id": "MSG-URGENT-EMR-002",
       "clarification_message_id": "MSG-CLARIFY-EMR-002",
+      "clarification_label": "difficulty breathing",
       "third_person_policy": "match_if_current",
       "third_person_urgent_message_id": "MSG-URGENT-3P-EMR-002",
       "clinical_approval": {
@@ -589,6 +591,7 @@
       },
       "urgent_message_id": "MSG-URGENT-EMR-003",
       "clarification_message_id": "MSG-CLARIFY-EMR-003",
+      "clarification_label": "fainting",
       "third_person_policy": "match_if_current",
       "third_person_urgent_message_id": "MSG-URGENT-3P-EMR-003",
       "clinical_approval": {
@@ -614,6 +617,7 @@
       },
       "urgent_message_id": "MSG-URGENT-EMR-004",
       "clarification_message_id": "MSG-CLARIFY-EMR-004",
+      "clarification_label": "confusion",
       "third_person_policy": "match_if_current",
       "third_person_urgent_message_id": "MSG-URGENT-3P-EMR-004",
       "clinical_approval": {
@@ -639,6 +643,7 @@
       },
       "urgent_message_id": "MSG-URGENT-EMR-005",
       "clarification_message_id": "MSG-CLARIFY-EMR-005",
+      "clarification_label": "coughing blood",
       "third_person_policy": "match_if_current",
       "third_person_urgent_message_id": "MSG-URGENT-3P-EMR-005",
       "clinical_approval": {
@@ -664,6 +669,7 @@
       },
       "urgent_message_id": "MSG-URGENT-EMR-006",
       "clarification_message_id": "MSG-CLARIFY-EMR-006",
+      "clarification_label": "weakness or numbness",
       "third_person_policy": "match_if_current",
       "third_person_urgent_message_id": "MSG-URGENT-3P-EMR-006",
       "clinical_approval": {
@@ -689,6 +695,7 @@
       },
       "urgent_message_id": "MSG-URGENT-EMR-007",
       "clarification_message_id": "MSG-CLARIFY-EMR-007",
+      "clarification_label": "bleeding",
       "third_person_policy": "match_if_current",
       "third_person_urgent_message_id": "MSG-URGENT-3P-EMR-007",
       "clinical_approval": {
@@ -722,6 +729,7 @@
       },
       "urgent_message_id": "MSG-URGENT-EMR-008",
       "clarification_message_id": "MSG-CLARIFY-EMR-008",
+      "clarification_label": "fever with confusion",
       "third_person_policy": "match_if_current",
       "third_person_urgent_message_id": "MSG-URGENT-3P-EMR-008",
       "clinical_approval": {
@@ -747,6 +755,7 @@
       },
       "urgent_message_id": "MSG-URGENT-EMR-009",
       "clarification_message_id": "MSG-CLARIFY-EMR-009",
+      "clarification_label": "dehydration",
       "third_person_policy": "match_if_current",
       "third_person_urgent_message_id": "MSG-URGENT-3P-EMR-009",
       "clinical_approval": {
@@ -776,6 +785,7 @@
       },
       "urgent_message_id": "MSG-URGENT-EMR-010",
       "clarification_message_id": "MSG-CLARIFY-EMR-010",
+      "clarification_label": "chest pain with shortness of breath",
       "third_person_policy": "match_if_current",
       "third_person_urgent_message_id": "MSG-URGENT-3P-EMR-010",
       "clinical_approval": {
@@ -785,6 +795,11 @@
       }
     }
   ],
+  "clarification_templates": {
+    "timing_unclear": "MSG-CLARIFY-TIMING",
+    "other_person": "MSG-CLARIFY-OTHER",
+    "uncertain_wording": "MSG-CLARIFY-UNCERTAIN"
+  },
   "messages": {
     "MSG-URGENT-EMR-001": {
       "kind": "urgent",
@@ -1055,6 +1070,33 @@
         "approved_at": null
       },
       "text": "You described chest pain with shortness of breath in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact your local emergency services. Do not wait for this application to assess their symptoms."
+    },
+    "MSG-CLARIFY-TIMING": {
+      "kind": "clarification",
+      "clinical_approval": {
+        "status": "draft",
+        "approved_by": null,
+        "approved_at": null
+      },
+      "text": "You mentioned {symptom}. Is it happening now, or when did it happen? If you or someone with you has {symptom} now or very recently, or you are not sure, seek urgent medical care now or contact your local emergency services."
+    },
+    "MSG-CLARIFY-OTHER": {
+      "kind": "clarification",
+      "clinical_approval": {
+        "status": "draft",
+        "approved_by": null,
+        "approved_at": null
+      },
+      "text": "You mentioned {symptom} in someone else. Is this happening to them right now? If it is, or you are not sure, get urgent medical care for them now or contact your local emergency services. If it is happening to you, seek urgent medical care now."
+    },
+    "MSG-CLARIFY-UNCERTAIN": {
+      "kind": "clarification",
+      "clinical_approval": {
+        "status": "draft",
+        "approved_by": null,
+        "approved_at": null
+      },
+      "text": "You said you may have {symptom}. Do you have it right now? If you do, or you are not sure, seek urgent medical care now or contact your local emergency services."
     }
   },
   "thresholds": {

@@ -8,7 +8,7 @@ no network or API of any kind.
 from __future__ import annotations
 
 from .models import EvaluationStatus, MatchReport, ResolvedMessage
-from .rules import RuleSet
+from .rules import SYMPTOM_PLACEHOLDER, RuleSet
 
 GENERIC_URGENT_MESSAGE = ResolvedMessage(
     message_id="MSG-GENERIC-URGENT-FALLBACK",
@@ -38,23 +38,34 @@ def resolve_messages(report: MatchReport, ruleset: RuleSet) -> tuple[ResolvedMes
     if not outcomes:
         raise MessageResolutionError(f"status {report.status.value} without rule outcomes")
 
-    by_id: dict[str, list[str]] = {}
+    rules = {r.rule_id: r for r in ruleset.rules}
+    # resolved id -> (base message id, symptom label or None, rule ids)
+    plan: dict[str, tuple[str, str | None, list[str]]] = {}
     for outcome in outcomes:                       # priority order preserved
-        message_id = getattr(outcome, attr)
+        message_id, label = getattr(outcome, attr), None
         if attr == "urgent_message_id" and outcome.experiencer == "other" \
                 and outcome.third_person_urgent_message_id:
             message_id = outcome.third_person_urgent_message_id   # ER-04
-        by_id.setdefault(message_id, []).append(outcome.rule_id)
+        if attr == "clarification_message_id" and outcome.clarification_reasons:
+            template = ruleset.clarification_templates.get(outcome.clarification_reasons[0])
+            rule = rules.get(outcome.rule_id)
+            if template is not None:                               # ER-11
+                if rule is None or not rule.clarification_label:
+                    raise MessageResolutionError(f"no clarification label for {outcome.rule_id}")
+                message_id, label = template, rule.clarification_label
+        resolved_id = message_id if label is None else f"{message_id}:{outcome.rule_id}"
+        plan.setdefault(resolved_id, (message_id, label, []))[2].append(outcome.rule_id)
 
     resolved = []
-    for message_id, rule_ids in by_id.items():
+    for resolved_id, (message_id, label, rule_ids) in plan.items():
         message = ruleset.messages.get(message_id)
         if message is None or not message.text.strip():
             raise MessageResolutionError(f"message {message_id!r} is missing")
+        text = message.text if label is None else message.text.replace(SYMPTOM_PLACEHOLDER, label)
         resolved.append(ResolvedMessage(
-            message_id=message_id,
+            message_id=resolved_id,
             kind=message.kind,
-            text=message.text,
+            text=text,
             clinical_approval_status=message.approval.status,
             rule_ids=tuple(rule_ids),
         ))

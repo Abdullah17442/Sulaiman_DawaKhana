@@ -29,7 +29,15 @@ from .models import (
 )
 from .phrases import PhraseMatch, PhraseSet
 from .quantities import extract_temperatures
-from .rules import TIER_CLARIFY, TIER_SEVERE, Concept, Rule, RuleComponent, RuleSet
+from .rules import (
+    CLARIFICATION_REASONS,
+    TIER_CLARIFY,
+    TIER_SEVERE,
+    Concept,
+    Rule,
+    RuleComponent,
+    RuleSet,
+)
 from .text import Token, apply_spelling_variants, tokenize
 
 _OPS = {">=": operator.ge, ">": operator.gt, "<=": operator.le, "<": operator.lt}
@@ -240,35 +248,40 @@ class RawTextMatcher:
             return False                        # not clinically set: never satisfied
         return _OPS[ref.op](mention.quantity.value_c, threshold.value)
 
-    def _level(self, mention: Mention, comp: RuleComponent, rule: Rule) -> int:
-        requires_severity = comp.requires_severity
+    def _level(self, mention: Mention, comp: RuleComponent, rule: Rule) -> tuple[int, str | None]:
+        """(level, clarification reason if the level is partial)."""
         assertion = mention.assertion
         if assertion is Assertion.OTHER_EXPERIENCER:
             # ER-04: a current emergency in another person is treated like the
             # user's own; a past-tense report without a current cue still asks.
             if rule.third_person_policy == "ignore":
-                return _NONE
+                return _NONE, None
             is_current = any(m.startswith("current:") for m in mention.modifiers)
             if rule.third_person_policy == "clarify" or (mention.past_form and not is_current):
-                return _PARTIAL
+                return _PARTIAL, "other_person"
             assertion = Assertion.AFFIRMED
         if assertion is Assertion.AFFIRMED:
+            if mention.tier == TIER_CLARIFY:
+                return _PARTIAL, "near_symptom"
             severe = mention.severe or self._threshold_met(mention, comp)
-            if mention.tier != TIER_CLARIFY and (severe or not requires_severity):
-                return _FULL
-            return _PARTIAL
+            if severe or not comp.requires_severity:
+                return _FULL, None
+            return _PARTIAL, "severity_unknown"
         if assertion is Assertion.UNCERTAIN:
-            return _PARTIAL
-        return _NONE
+            temporal = any(m.startswith(("recent_unclear:", "historical:")) for m in mention.modifiers)
+            return _PARTIAL, "timing_unclear" if temporal else "uncertain_wording"
+        return _NONE, None
 
     def _evaluate_rule(self, rule: Rule, mentions: list[Mention]) -> RuleOutcome | None:
-        levels, evidence, decisive = [], [], []
+        levels, evidence, decisive, reasons = [], [], [], set()
         for comp in rule.components:
-            scored = [(self._level(m, comp, rule), m)
+            scored = [(*self._level(m, comp, rule), m)
                       for m in mentions if m.concept_id == comp.concept_id]
-            best = max((lvl for lvl, _ in scored), default=_NONE)
-            evidence.extend(m for lvl, m in scored if lvl > _NONE)
-            decisive.extend(m for lvl, m in scored if lvl == best > _NONE)
+            best = max((lvl for lvl, _, _ in scored), default=_NONE)
+            evidence.extend(m for lvl, _, m in scored if lvl > _NONE)
+            decisive.extend(m for lvl, _, m in scored if lvl == best > _NONE)
+            if best == _PARTIAL:
+                reasons |= {r for lvl, r, _ in scored if lvl == _PARTIAL and r}
             levels.append(best)
         if min(levels) == _NONE:
             return None
@@ -295,6 +308,8 @@ class RawTextMatcher:
             experiencer=experiencer,
             third_person_urgent_message_id=rule.third_person_urgent_message_id,
             thresholds=tuple(checks),
+            clarification_reasons=() if status is EvaluationStatus.MATCHED
+            else tuple(r for r in CLARIFICATION_REASONS if r in reasons),
         )
 
 

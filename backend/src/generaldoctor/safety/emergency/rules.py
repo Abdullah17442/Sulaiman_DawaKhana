@@ -44,6 +44,10 @@ CONTEXT_CATEGORIES: tuple[str, ...] = (
 )
 APPROVAL_STATUSES = frozenset({"draft", "approved", "retired"})
 THRESHOLD_OPS = frozenset({">=", ">", "<=", "<"})
+# ER-11: why a rule needs clarification, most specific first.
+CLARIFICATION_REASONS: tuple[str, ...] = (
+    "timing_unclear", "other_person", "uncertain_wording", "near_symptom", "severity_unknown")
+SYMPTOM_PLACEHOLDER = "{symptom}"
 QUANTITY_KINDS = frozenset({"temperature"})
 # ER-04: how a rule treats mentions about another person.
 THIRD_PERSON_POLICIES = frozenset({"match_if_current", "clarify", "ignore"})
@@ -158,6 +162,7 @@ class Rule:
     approval: Approval
     third_person_policy: str = "clarify"
     third_person_urgent_message_id: str | None = None
+    clarification_label: str | None = None
 
 
 @dataclass(frozen=True)
@@ -181,6 +186,7 @@ class RuleSet:
     sha256: str
     spelling_variants: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     thresholds: Mapping[str, Threshold] = field(default_factory=dict)
+    clarification_templates: Mapping[str, str] = field(default_factory=dict)   # reason -> message id
 
 
 # --------------------------------------------------------------------------
@@ -277,6 +283,12 @@ def _parse(data: Any, sha256: str | None) -> RuleSet:
     messages = _parse_messages(_obj(d.get("messages"), "messages"))
     thresholds = _parse_thresholds(_obj(d.get("thresholds", {}), "thresholds"))
     rules = _parse_rules(d.get("rules"), concepts, messages, thresholds)
+    templates = _parse_templates(_obj(d.get("clarification_templates", {}), "clarification_templates"),
+                                 messages)
+    if templates:
+        unlabelled = [r.rule_id for r in rules if not r.clarification_label]
+        if unlabelled:
+            raise _invalid(f"rules need clarification_label for templates: {unlabelled}")
 
     active = tuple(sorted((r for r in rules if r.approval.status != "retired"),
                           key=lambda r: (r.priority, r.rule_id)))
@@ -286,7 +298,9 @@ def _parse(data: Any, sha256: str | None) -> RuleSet:
                               f"no active rule for warning signs: {sorted(missing)}")
 
     if approval.status == "approved":
-        used_msgs = {m for r in active for m in (r.urgent_message_id, r.clarification_message_id)}
+        used_msgs = {m for r in active for m in (r.urgent_message_id, r.clarification_message_id,
+                                                  r.third_person_urgent_message_id) if m}
+        used_msgs |= set(templates.values())
         unapproved = [r.rule_id for r in active if r.approval.status != "approved"]
         unapproved += [m for m in sorted(used_msgs) if messages[m].approval.status != "approved"]
         used_thresholds = {c.severity_threshold.name for r in active for c in r.components
@@ -300,7 +314,7 @@ def _parse(data: Any, sha256: str | None) -> RuleSet:
         sha256 = hashlib.sha256(
             json.dumps(d, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
     return RuleSet(ruleset_id, version, schema_version, approval, context,
-                   concepts, active, messages, sha256, variants, thresholds)
+                   concepts, active, messages, sha256, variants, thresholds, templates)
 
 
 def _parse_context(c: dict) -> ContextLexicon:
@@ -396,6 +410,20 @@ def _parse_messages(raw: dict) -> dict[str, Message]:
     return messages
 
 
+def _parse_templates(raw: dict, messages: dict[str, Message]) -> dict[str, str]:
+    out = {}
+    for reason, mid in raw.items():
+        where = f"clarification_templates.{reason}"
+        if reason not in CLARIFICATION_REASONS:
+            raise _invalid(f"{where}: unknown reason (expected one of {list(CLARIFICATION_REASONS)})")
+        if mid not in messages or messages[mid].kind != "clarification":
+            raise _invalid(f"{where}: {mid!r} is not a clarification message")
+        if SYMPTOM_PLACEHOLDER not in messages[mid].text:
+            raise _invalid(f"{where}: message {mid!r} must contain {SYMPTOM_PLACEHOLDER}")
+        out[reason] = mid
+    return out
+
+
 def _parse_thresholds(raw: dict) -> dict[str, Threshold]:
     out = {}
     for name, tr in raw.items():
@@ -475,6 +503,7 @@ def _parse_rules(raw: Any, concepts: dict, messages: dict, thresholds: dict) -> 
             approval=_approval(rr.get("clinical_approval"), f"{where}.clinical_approval"),
             third_person_policy=policy,
             third_person_urgent_message_id=third,
+            clarification_label=rr.get("clarification_label"),
         ))
     return rules
 
