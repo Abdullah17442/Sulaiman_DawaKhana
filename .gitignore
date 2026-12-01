@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+.venv/
+venv/
+.env
+*.env
+# Runtime audit logs contain patient text - never commit them.
+*.audit.jsonl
+audit_logs/
+# Model weights are distributed via the model registry, not git.
+*.pt
+*.pth
+*.onnx

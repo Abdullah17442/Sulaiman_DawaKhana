@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "generaldoctor-backend"
+version = "0.1.0"
+description = "GeneralDoctor AI backend - medical guidance (not diagnosis)."
+requires-python = ">=3.11"
+# The emergency safety engine deliberately has NO runtime dependencies:
+# it must keep working with no network, no LLM and no third-party packages.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"generaldoctor.safety.emergency" = ["rules/*.json"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-ra"
