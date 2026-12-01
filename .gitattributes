@@ -1,0 +1,5 @@
+# Keep LF everywhere so the emergency rule file hashes identically on every
+# platform (its SHA-256 is recorded in each audit record).
+* text=auto eol=lf
+*.json text eol=lf
+*.ipynb text eol=lf
