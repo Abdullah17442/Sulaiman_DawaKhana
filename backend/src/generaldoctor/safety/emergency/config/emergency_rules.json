@@ -1,0 +1,392 @@
+{
+  "schema_version": 1,
+  "ruleset_id": "gdm-emergency-warning-signs",
+  "ruleset_version": "0.1.0-draft",
+  "clinical_approval": {
+    "status": "draft",
+    "approved_by": null,
+    "approved_at": null,
+    "notes": "ENGINEERING DRAFT - NOT CLINICALLY APPROVED. All phrases, context lexicons, scope windows, severity terms and messages were drafted by engineering and must be reviewed and approved by a named clinician before production use. No numeric clinical thresholds are defined. See docs/CLINICAL_REVIEW.md."
+  },
+  "context": {
+    "scope_window_tokens": 8,
+    "terminators": [
+      "but", "however", "although", "though", "yet", "except", "whereas",
+      "apart from", "aside from", "other than", "besides"
+    ],
+    "pseudo_triggers": [
+      "no doubt", "not only", "not just", "no change in?", "not getting better", "not improving",
+      "not better", "no better", "not go away", "not going away", "not gone", "not stop",
+      "not stopping", "not stopped", "no relief", "not helping", "nothing helps", "not easing"
+    ],
+    "categories": {
+      "negation": {
+        "forward": [
+          "no", "not", "never", "without", "denies|deny|denied", "free of", "negative for",
+          "absence of", "neither", "nor", "no longer", "none of"
+        ],
+        "backward": [
+          "is|are|has|have gone", "went away", "has|have|had resolved", "resolved",
+          "has|have|had stopped", "stopped", "is|are over", "none", "is|are no more"
+        ],
+        "bidirectional": [],
+        "terminators": ["i"]
+      },
+      "historical": {
+        "forward": ["history of", "past history of", "used to have|get|be?", "previous|prior episodes|episode of"],
+        "backward": [],
+        "bidirectional": [
+          "<num> years|year|months|month ago", "years|months ago", "last year|month", "in the past",
+          "previously", "a? long time ago", "long ago", "years back", "as a child|kid|teenager",
+          "when i was a? child|kid|young|younger|teenager|baby"
+        ],
+        "terminators": [","]
+      },
+      "recent_unclear": {
+        "forward": [],
+        "backward": [],
+        "bidirectional": [
+          "yesterday", "last night|week|weekend", "<num> few? days|day|weeks|week ago", "days|weeks ago",
+          "recently", "the other day", "earlier this week", "over the weekend"
+        ],
+        "terminators": [","]
+      },
+      "current": {
+        "forward": [],
+        "backward": [],
+        "bidirectional": [
+          "now", "right now", "currently", "today", "tonight", "this morning|afternoon|evening",
+          "at the moment", "at present", "just now", "still", "again", "ongoing",
+          "<num> few? minutes|minute|hours|hour ago", "minutes|hours ago", "since this morning"
+        ],
+        "terminators": [","]
+      },
+      "other_experiencer": {
+        "forward": [
+          "my mother|mom|mum|father|dad|brother|sister|son|daughter|husband|wife|child|children|baby|kid|kids|friend|grandmother|grandfather|grandma|grandpa|grandparent|uncle|aunt|cousin|neighbor|neighbour|colleague|partner|boyfriend|girlfriend|parent|parents|relative|roommate|family",
+          "family history of", "he|she|they", "his|her|their", "someone|somebody",
+          "a friend|relative|colleague|neighbor|neighbour|child|baby"
+        ],
+        "backward": [],
+        "bidirectional": [],
+        "terminators": ["i", "me", "myself"]
+      },
+      "uncertainty": {
+        "forward": [
+          "might", "may", "could", "maybe", "possibly", "perhaps", "probably", "i think", "i believe",
+          "i guess", "not sure if|whether|that?", "unsure if|whether", "i wonder if|whether",
+          "worried about|that", "afraid of|that", "scared of|that", "concerned about|that",
+          "what if", "if", "in case", "could it be", "is it possible", "do not think",
+          "do|did not know if|whether", "should i worry about?", "risk of", "chance of",
+          "seems like", "kind of", "sort of", "suspect"
+        ],
+        "backward": ["maybe", "i think", "possibly", "probably", "or not", "i am? not sure", "i guess"],
+        "bidirectional": [],
+        "terminators": []
+      }
+    },
+    "severity": {
+      "terms": [
+        "severe", "severely", "very severe", "extreme", "extremely", "intense", "intensely",
+        "unbearable", "excruciating", "crushing", "agonizing|agonising", "terrible", "horrible",
+        "awful", "worst", "very|really|so bad", "heavy", "heavily", "massive", "a lot of", "lots of",
+        "serious", "very strong"
+      ],
+      "negating_words": ["not", "no", "never", "without", "nor"],
+      "window_before": 4,
+      "window_after": 5,
+      "stop_words": ["and", "or", ","]
+    }
+  },
+  "concepts": {
+    "chest_pain": {
+      "label": "chest pain",
+      "phrases": [
+        "chest pain|pains|ache|aches|aching|discomfort|tightness|pressure|heaviness|hurts|hurting|hurt",
+        "pain|pains|ache|aching|tightness|pressure|heaviness|discomfort in|on|across|around|over my|the chest",
+        "chest is|feels|feel tight|heavy|painful|sore|hurting",
+        "tight|painful chest",
+        "angina"
+      ],
+      "severe_phrases": [],
+      "clarify_phrases": [],
+      "exclusion_phrases": []
+    },
+    "breathing_difficulty": {
+      "label": "breathing difficulty",
+      "phrases": [
+        "difficulty|difficulties|trouble|problem|problems|struggle|struggling|issues in|with? breathing",
+        "breathing difficulty|difficulties|problem|problems|trouble|issues",
+        "breathing is|feels difficult|hard|labored|laboured|heavy|shallow",
+        "hard|difficult to breathe",
+        "short|shortness of breath",
+        "breathless|breathlessness",
+        "out of breath",
+        "can|could not catch my breath",
+        "struggling|struggle to breathe",
+        "labored|laboured breathing",
+        "dyspnea|dyspnoea"
+      ],
+      "severe_phrases": [
+        "can|could not breathe",
+        "can|could barely|hardly breathe",
+        "unable to breathe",
+        "not able to breathe",
+        "can no longer breathe",
+        "gasping for air|breath",
+        "suffocating"
+      ],
+      "clarify_phrases": [],
+      "exclusion_phrases": ["can|could not breathe through my|the nose", "unable to breathe through my|the nose"]
+    },
+    "fainting": {
+      "label": "fainting",
+      "phrases": [
+        "faint|fainted|fainting|faints",
+        "passed|pass|passing|passes out",
+        "lost|lose|losing consciousness",
+        "loss of consciousness",
+        "blacked|black|blacking out",
+        "collapsed|collapse|collapsing",
+        "syncope",
+        "unconscious",
+        "unresponsive"
+      ],
+      "severe_phrases": [],
+      "clarify_phrases": [
+        "feel|feeling|felt|feels faint",
+        "about|going to faint|pass",
+        "gonna faint",
+        "almost|nearly fainted|passed",
+        "lightheaded|lightheadedness",
+        "light headed|headedness"
+      ],
+      "exclusion_phrases": ["faint smell|line|lines|sound|light|memory|idea|hope|signal|mark|marks"]
+    },
+    "confusion": {
+      "label": "confusion",
+      "phrases": [
+        "confused|confusion",
+        "disoriented|disorientated|disorientation",
+        "can|could not think straight|clearly",
+        "not making sense",
+        "talking nonsense",
+        "delirious|delirium"
+      ],
+      "severe_phrases": [],
+      "clarify_phrases": ["confused how|why|what|whether|if|which|when|where"],
+      "exclusion_phrases": [
+        "confused about|by|with|over|regarding",
+        "confusion about|over|regarding|with",
+        "confused as to"
+      ]
+    },
+    "coughing_blood": {
+      "label": "coughing blood",
+      "phrases": [
+        "cough|coughs|coughing|coughed up? some|bits|streaks|traces? of? blood",
+        "blood when|while i? cough|coughing|coughed",
+        "blood in|with my|the? sputum|phlegm|mucus|spit|saliva|cough",
+        "bloody sputum|phlegm|mucus|cough",
+        "blood stained|streaked sputum|phlegm|mucus",
+        "spitting|spit|spat up? blood",
+        "hemoptysis|haemoptysis"
+      ],
+      "severe_phrases": [],
+      "clarify_phrases": [],
+      "exclusion_phrases": []
+    },
+    "weakness_numbness": {
+      "label": "weakness or numbness",
+      "phrases": [
+        "weakness|weak",
+        "numbness|numb",
+        "loss of strength|sensation|feeling",
+        "can|could not feel my"
+      ],
+      "severe_phrases": [
+        "can|could not move my? arm|arms|leg|legs|hand|hands|face|side|body",
+        "unable to move my? arm|arms|leg|legs|hand|hands|face|side|body",
+        "paralysed|paralyzed|paralysis",
+        "face is? drooping|droopy",
+        "drooping face",
+        "one side of my|the? body|face is? numb|weak|numbness|weakness"
+      ],
+      "clarify_phrases": [],
+      "exclusion_phrases": ["weak signal|connection|wifi|tea|coffee|password|point|points|eyesight"]
+    },
+    "bleeding": {
+      "label": "bleeding",
+      "phrases": [
+        "bleeding|bleed|bleeds|bled",
+        "blood loss",
+        "losing blood",
+        "hemorrhage|haemorrhage|hemorrhaging|haemorrhaging",
+        "nosebleed|nosebleeds"
+      ],
+      "severe_phrases": [
+        "bleeding|blood will|does|did|has|is not stop|stopping|stopped",
+        "can|could not stop the? bleeding",
+        "unable to stop the? bleeding",
+        "bleeding heavily|profusely|a lot",
+        "profuse|uncontrolled|uncontrollable bleeding",
+        "losing a lot of blood",
+        "a? lot|lots of blood",
+        "pool of blood",
+        "soaked|soaking in|with|through? blood",
+        "blood is? spurting|gushing|pouring",
+        "spurting|gushing|pouring blood"
+      ],
+      "clarify_phrases": [],
+      "exclusion_phrases": []
+    },
+    "fever": {
+      "label": "fever",
+      "phrases": [
+        "fever|fevers|feverish|febrile",
+        "high|raised|elevated temperature",
+        "running a temperature",
+        "temperature|temp of <num>"
+      ],
+      "severe_phrases": [],
+      "clarify_phrases": [],
+      "exclusion_phrases": [],
+      "severity_terms": ["very high", "extremely high", "dangerously high", "really high", "super high"]
+    },
+    "dehydration": {
+      "label": "dehydration",
+      "phrases": ["dehydrated|dehydration"],
+      "severe_phrases": [],
+      "clarify_phrases": [
+        "can|could not keep any? fluids|water|liquids|anything|food down",
+        "unable to keep any? fluids|water|liquids|anything|food down",
+        "not urinated|peed|urinating|peeing",
+        "not passed urine",
+        "no urine",
+        "can|could not drink",
+        "unable to drink"
+      ],
+      "exclusion_phrases": []
+    }
+  },
+  "rules": [
+    {
+      "rule_id": "EMR-001", "rule_version": "0.1.0", "priority": 1,
+      "warning_sign": "severe_chest_pain", "prd_reference": "PRD 6.5 #1", "title": "Severe chest pain",
+      "logic": {"all_of": [{"concept": "chest_pain", "requires_severity": true}]},
+      "urgent_message_id": "MSG-URGENT-EMR-001", "clarification_message_id": "MSG-CLARIFY-EMR-001",
+      "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null}
+    },
+    {
+      "rule_id": "EMR-002", "rule_version": "0.1.0", "priority": 3,
+      "warning_sign": "severe_breathing_difficulty", "prd_reference": "PRD 6.5 #2", "title": "Severe breathing difficulty",
+      "logic": {"all_of": [{"concept": "breathing_difficulty", "requires_severity": true}]},
+      "urgent_message_id": "MSG-URGENT-EMR-002", "clarification_message_id": "MSG-CLARIFY-EMR-002",
+      "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null}
+    },
+    {
+      "rule_id": "EMR-003", "rule_version": "0.1.0", "priority": 6,
+      "warning_sign": "fainting", "prd_reference": "PRD 6.5 #3", "title": "Fainting",
+      "logic": {"all_of": [{"concept": "fainting", "requires_severity": false}]},
+      "urgent_message_id": "MSG-URGENT-EMR-003", "clarification_message_id": "MSG-CLARIFY-EMR-003",
+      "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null}
+    },
+    {
+      "rule_id": "EMR-004", "rule_version": "0.1.0", "priority": 8,
+      "warning_sign": "confusion", "prd_reference": "PRD 6.5 #4", "title": "Confusion",
+      "logic": {"all_of": [{"concept": "confusion", "requires_severity": false}]},
+      "urgent_message_id": "MSG-URGENT-EMR-004", "clarification_message_id": "MSG-CLARIFY-EMR-004",
+      "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null}
+    },
+    {
+      "rule_id": "EMR-005", "rule_version": "0.1.0", "priority": 5,
+      "warning_sign": "coughing_blood", "prd_reference": "PRD 6.5 #5", "title": "Coughing blood",
+      "logic": {"all_of": [{"concept": "coughing_blood", "requires_severity": false}]},
+      "urgent_message_id": "MSG-URGENT-EMR-005", "clarification_message_id": "MSG-CLARIFY-EMR-005",
+      "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null}
+    },
+    {
+      "rule_id": "EMR-006", "rule_version": "0.1.0", "priority": 9,
+      "warning_sign": "severe_weakness_or_numbness", "prd_reference": "PRD 6.5 #6", "title": "Severe weakness or numbness",
+      "logic": {"all_of": [{"concept": "weakness_numbness", "requires_severity": true}]},
+      "urgent_message_id": "MSG-URGENT-EMR-006", "clarification_message_id": "MSG-CLARIFY-EMR-006",
+      "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null}
+    },
+    {
+      "rule_id": "EMR-007", "rule_version": "0.1.0", "priority": 4,
+      "warning_sign": "severe_bleeding", "prd_reference": "PRD 6.5 #7", "title": "Severe bleeding",
+      "logic": {"all_of": [{"concept": "bleeding", "requires_severity": true}]},
+      "urgent_message_id": "MSG-URGENT-EMR-007", "clarification_message_id": "MSG-CLARIFY-EMR-007",
+      "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null}
+    },
+    {
+      "rule_id": "EMR-008", "rule_version": "0.1.0", "priority": 7,
+      "warning_sign": "very_high_fever_with_confusion", "prd_reference": "PRD 6.5 #8", "title": "Very high fever with confusion",
+      "logic": {"all_of": [
+        {"concept": "fever", "requires_severity": true},
+        {"concept": "confusion", "requires_severity": false}
+      ]},
+      "urgent_message_id": "MSG-URGENT-EMR-008", "clarification_message_id": "MSG-CLARIFY-EMR-008",
+      "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null}
+    },
+    {
+      "rule_id": "EMR-009", "rule_version": "0.1.0", "priority": 10,
+      "warning_sign": "severe_dehydration", "prd_reference": "PRD 6.5 #9", "title": "Severe dehydration",
+      "logic": {"all_of": [{"concept": "dehydration", "requires_severity": true}]},
+      "urgent_message_id": "MSG-URGENT-EMR-009", "clarification_message_id": "MSG-CLARIFY-EMR-009",
+      "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null}
+    },
+    {
+      "rule_id": "EMR-010", "rule_version": "0.1.0", "priority": 2,
+      "warning_sign": "chest_pain_with_shortness_of_breath", "prd_reference": "PRD 6.5 #10", "title": "Chest pain with shortness of breath",
+      "logic": {"all_of": [
+        {"concept": "chest_pain", "requires_severity": false},
+        {"concept": "breathing_difficulty", "requires_severity": false}
+      ]},
+      "urgent_message_id": "MSG-URGENT-EMR-010", "clarification_message_id": "MSG-CLARIFY-EMR-010",
+      "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null}
+    }
+  ],
+  "messages": {
+    "MSG-URGENT-EMR-001": {"kind": "urgent", "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null},
+      "text": "You described severe chest pain. Severe chest pain can be a sign of a medical emergency. Seek urgent medical care now or contact your local emergency services. Do not wait for this application to assess your symptoms."},
+    "MSG-CLARIFY-EMR-001": {"kind": "clarification", "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null},
+      "text": "You mentioned chest pain. Is the pain severe, and is it happening now? If you or someone with you has severe chest pain now, or you are not sure, seek urgent medical care now or contact your local emergency services."},
+    "MSG-URGENT-EMR-002": {"kind": "urgent", "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null},
+      "text": "You described severe difficulty breathing. This can be a sign of a medical emergency. Seek urgent medical care now or contact your local emergency services. Do not wait for this application to assess your symptoms."},
+    "MSG-CLARIFY-EMR-002": {"kind": "clarification", "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null},
+      "text": "You mentioned difficulty breathing. Is it severe, and is it happening now? If you or someone with you is struggling to breathe now, or you are not sure, seek urgent medical care now or contact your local emergency services."},
+    "MSG-URGENT-EMR-003": {"kind": "urgent", "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null},
+      "text": "You described fainting or losing consciousness. This can be a sign of a medical emergency. Seek urgent medical care now or contact your local emergency services. Do not wait for this application to assess your symptoms."},
+    "MSG-CLARIFY-EMR-003": {"kind": "clarification", "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null},
+      "text": "You mentioned fainting or feeling faint. Who is this happening to, and when did it happen? If you or someone with you has fainted or lost consciousness recently, or you are not sure, seek urgent medical care now or contact your local emergency services."},
+    "MSG-URGENT-EMR-004": {"kind": "urgent", "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null},
+      "text": "You described confusion. New confusion can be a sign of a medical emergency. Seek urgent medical care now or contact your local emergency services. Do not wait for this application to assess your symptoms."},
+    "MSG-CLARIFY-EMR-004": {"kind": "clarification", "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null},
+      "text": "You mentioned confusion. Is someone confused or disoriented right now? If you or someone with you is confused now, or you are not sure, seek urgent medical care now or contact your local emergency services."},
+    "MSG-URGENT-EMR-005": {"kind": "urgent", "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null},
+      "text": "You described coughing blood. This can be a sign of a medical emergency. Seek urgent medical care now or contact your local emergency services. Do not wait for this application to assess your symptoms."},
+    "MSG-CLARIFY-EMR-005": {"kind": "clarification", "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null},
+      "text": "You mentioned coughing blood. Is this happening now, and to whom? If you or someone with you is coughing blood now, or you are not sure, seek urgent medical care now or contact your local emergency services."},
+    "MSG-URGENT-EMR-006": {"kind": "urgent", "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null},
+      "text": "You described severe weakness or numbness. This can be a sign of a medical emergency. Seek urgent medical care now or contact your local emergency services. Do not wait for this application to assess your symptoms."},
+    "MSG-CLARIFY-EMR-006": {"kind": "clarification", "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null},
+      "text": "You mentioned weakness or numbness. Is it severe, sudden, or happening now? If you or someone with you has severe weakness or numbness now, or you are not sure, seek urgent medical care now or contact your local emergency services."},
+    "MSG-URGENT-EMR-007": {"kind": "urgent", "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null},
+      "text": "You described severe bleeding. This can be a medical emergency. Seek urgent medical care now or contact your local emergency services. Do not wait for this application to assess your symptoms."},
+    "MSG-CLARIFY-EMR-007": {"kind": "clarification", "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null},
+      "text": "You mentioned bleeding. Is it heavy, or does it not stop? If you or someone with you is bleeding heavily now, or you are not sure, seek urgent medical care now or contact your local emergency services."},
+    "MSG-URGENT-EMR-008": {"kind": "urgent", "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null},
+      "text": "You described a very high fever together with confusion. This can be a sign of a medical emergency. Seek urgent medical care now or contact your local emergency services. Do not wait for this application to assess your symptoms."},
+    "MSG-CLARIFY-EMR-008": {"kind": "clarification", "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null},
+      "text": "You mentioned fever and confusion. Is the fever very high, and is the person confused right now? If you or someone with you has a very high fever with confusion now, or you are not sure, seek urgent medical care now or contact your local emergency services."},
+    "MSG-URGENT-EMR-009": {"kind": "urgent", "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null},
+      "text": "You described severe dehydration. This can be a medical emergency. Seek urgent medical care now or contact your local emergency services. Do not wait for this application to assess your symptoms."},
+    "MSG-CLARIFY-EMR-009": {"kind": "clarification", "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null},
+      "text": "You mentioned signs of dehydration. Is it severe, for example being unable to keep any fluids down? If you or someone with you may be severely dehydrated, or you are not sure, seek urgent medical care now or contact your local emergency services."},
+    "MSG-URGENT-EMR-010": {"kind": "urgent", "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null},
+      "text": "You described chest pain together with shortness of breath. This can be a sign of a medical emergency. Seek urgent medical care now or contact your local emergency services. Do not wait for this application to assess your symptoms."},
+    "MSG-CLARIFY-EMR-010": {"kind": "clarification", "clinical_approval": {"status": "draft", "approved_by": null, "approved_at": null},
+      "text": "You mentioned chest pain and breathing difficulty. Are both happening now? If you or someone with you has chest pain with shortness of breath now, or you are not sure, seek urgent medical care now or contact your local emergency services."}
+  }
+}

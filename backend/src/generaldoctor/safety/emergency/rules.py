@@ -1,0 +1,376 @@
+"""Loading and strict validation of the versioned emergency rule configuration.
+
+Any problem with the configuration raises RuleConfigError with a machine
+readable `reason`. The engine treats every such error as "engine
+unavailable" (fail closed) - never as "no emergency".
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Mapping
+
+from .phrases import PhraseSet, PhraseSyntaxError
+
+DEFAULT_RULES_PATH = Path(__file__).with_name("config") / "emergency_rules.json"
+SUPPORTED_SCHEMA_VERSIONS = frozenset({1})
+
+# PRD section 6.5. The engine refuses to run unless every sign is covered by
+# an active (non-retired) rule.
+REQUIRED_WARNING_SIGNS: tuple[str, ...] = (
+    "severe_chest_pain",
+    "severe_breathing_difficulty",
+    "fainting",
+    "confusion",
+    "coughing_blood",
+    "severe_weakness_or_numbness",
+    "severe_bleeding",
+    "very_high_fever_with_confusion",
+    "severe_dehydration",
+    "chest_pain_with_shortness_of_breath",
+)
+CONTEXT_CATEGORIES: tuple[str, ...] = (
+    "negation",
+    "historical",
+    "recent_unclear",
+    "current",
+    "other_experiencer",
+    "uncertainty",
+)
+APPROVAL_STATUSES = frozenset({"draft", "approved", "retired"})
+MESSAGE_KINDS = frozenset({"urgent", "clarification"})
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
+
+
+class RuleConfigError(Exception):
+    """The rule configuration is missing, unreadable, corrupt or invalid."""
+
+    def __init__(self, reason: str, detail: str):
+        super().__init__(f"{reason}: {detail}")
+        self.reason = reason
+        self.detail = detail
+
+
+@dataclass(frozen=True)
+class Approval:
+    status: str
+    approved_by: str | None
+    approved_at: str | None
+
+
+@dataclass(frozen=True)
+class ContextCategory:
+    name: str
+    forward: PhraseSet
+    backward: PhraseSet
+    bidirectional: PhraseSet
+    terminators: PhraseSet
+
+
+@dataclass(frozen=True)
+class SeverityConfig:
+    terms: PhraseSet
+    negating_words: frozenset[str]
+    window_before: int
+    window_after: int
+    stop_words: frozenset[str]
+
+
+@dataclass(frozen=True)
+class ContextLexicon:
+    scope_window_tokens: int
+    terminators: PhraseSet
+    pseudo_triggers: PhraseSet
+    categories: Mapping[str, ContextCategory]
+    severity: SeverityConfig
+
+
+# Tags used on a concept's combined PhraseSet.
+TIER_PLAIN = "plain"
+TIER_SEVERE = "severe"
+TIER_CLARIFY = "clarify"
+
+
+@dataclass(frozen=True)
+class Concept:
+    concept_id: str
+    label: str
+    mentions: PhraseSet          # tagged plain / severe / clarify
+    exclusions: PhraseSet
+    severity_terms: PhraseSet | None   # overrides the generic severity terms
+
+
+@dataclass(frozen=True)
+class RuleComponent:
+    concept_id: str
+    requires_severity: bool
+
+
+@dataclass(frozen=True)
+class Rule:
+    rule_id: str
+    rule_version: str
+    priority: int
+    warning_sign: str
+    prd_reference: str
+    title: str
+    components: tuple[RuleComponent, ...]
+    urgent_message_id: str
+    clarification_message_id: str
+    approval: Approval
+
+
+@dataclass(frozen=True)
+class Message:
+    message_id: str
+    kind: str
+    text: str
+    approval: Approval
+
+
+@dataclass(frozen=True)
+class RuleSet:
+    ruleset_id: str
+    version: str
+    schema_version: int
+    approval: Approval
+    context: ContextLexicon
+    concepts: Mapping[str, Concept]
+    rules: tuple[Rule, ...]          # active rules only, in priority order
+    messages: Mapping[str, Message]
+    sha256: str
+
+
+# --------------------------------------------------------------------------
+# Loading
+# --------------------------------------------------------------------------
+
+def load_ruleset(path: Path | str | None = None) -> RuleSet:
+    p = Path(path) if path is not None else DEFAULT_RULES_PATH
+    try:
+        raw_bytes = p.read_bytes()
+    except FileNotFoundError:
+        raise RuleConfigError("config_missing", f"rule file not found: {p}") from None
+    except OSError as e:
+        raise RuleConfigError("config_unreadable", f"cannot read {p}: {e}") from None
+    try:
+        data = json.loads(raw_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+        raise RuleConfigError("config_corrupt", f"cannot parse {p}: {e}") from None
+    return parse_ruleset(data, sha256=hashlib.sha256(raw_bytes).hexdigest())
+
+
+def parse_ruleset(data: Any, *, sha256: str | None = None) -> RuleSet:
+    try:
+        return _parse(data, sha256)
+    except RuleConfigError:
+        raise
+    except PhraseSyntaxError as e:
+        raise RuleConfigError("config_invalid", str(e)) from None
+    except (KeyError, TypeError, ValueError, AttributeError) as e:
+        raise RuleConfigError("config_invalid", f"{type(e).__name__}: {e}") from None
+
+
+# --------------------------------------------------------------------------
+# Validation helpers
+# --------------------------------------------------------------------------
+
+def _invalid(detail: str) -> RuleConfigError:
+    return RuleConfigError("config_invalid", detail)
+
+
+def _obj(value: Any, where: str) -> dict:
+    if not isinstance(value, dict):
+        raise _invalid(f"{where} must be an object")
+    return value
+
+
+def _str(value: Any, where: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise _invalid(f"{where} must be a non-empty string")
+    return value
+
+
+def _int(value: Any, where: str, minimum: int = 0) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        raise _invalid(f"{where} must be an integer >= {minimum}")
+    return value
+
+
+def _phrases(value: Any, where: str, *, allow_empty: bool = True) -> list[str]:
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise _invalid(f"{where} must be a list of strings")
+    if not allow_empty and not value:
+        raise _invalid(f"{where} must not be empty")
+    return value
+
+
+def _approval(value: Any, where: str) -> Approval:
+    v = _obj(value, where)
+    status = v.get("status")
+    if status not in APPROVAL_STATUSES:
+        raise _invalid(f"{where}.status must be one of {sorted(APPROVAL_STATUSES)}")
+    by, at = v.get("approved_by"), v.get("approved_at")
+    if status == "approved":
+        if not isinstance(by, str) or not by.strip():
+            raise _invalid(f"{where}: approved requires a named approver")
+        if not isinstance(at, str) or not _ISO_DATE_RE.match(at):
+            raise _invalid(f"{where}: approved requires an ISO approval date")
+    return Approval(status, by, at)
+
+
+def _parse(data: Any, sha256: str | None) -> RuleSet:
+    d = _obj(data, "rule configuration")
+    schema_version = d.get("schema_version")
+    if schema_version not in SUPPORTED_SCHEMA_VERSIONS:
+        raise _invalid(f"unsupported schema_version {schema_version!r}")
+    ruleset_id = _str(d.get("ruleset_id"), "ruleset_id")
+    version = _str(d.get("ruleset_version"), "ruleset_version")
+    approval = _approval(d.get("clinical_approval"), "clinical_approval")
+
+    context = _parse_context(_obj(d.get("context"), "context"))
+    concepts = _parse_concepts(_obj(d.get("concepts"), "concepts"))
+    messages = _parse_messages(_obj(d.get("messages"), "messages"))
+    rules = _parse_rules(d.get("rules"), concepts, messages)
+
+    active = tuple(sorted((r for r in rules if r.approval.status != "retired"),
+                          key=lambda r: (r.priority, r.rule_id)))
+    missing = set(REQUIRED_WARNING_SIGNS) - {r.warning_sign for r in active}
+    if missing:
+        raise RuleConfigError("config_incomplete",
+                              f"no active rule for warning signs: {sorted(missing)}")
+
+    if approval.status == "approved":
+        used_msgs = {m for r in active for m in (r.urgent_message_id, r.clarification_message_id)}
+        unapproved = [r.rule_id for r in active if r.approval.status != "approved"]
+        unapproved += [m for m in sorted(used_msgs) if messages[m].approval.status != "approved"]
+        if unapproved:
+            raise _invalid(f"ruleset marked approved but these are not: {unapproved}")
+
+    if sha256 is None:
+        sha256 = hashlib.sha256(
+            json.dumps(d, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    return RuleSet(ruleset_id, version, schema_version, approval, context,
+                   concepts, active, messages, sha256)
+
+
+def _parse_context(c: dict) -> ContextLexicon:
+    cats_raw = _obj(c.get("categories"), "context.categories")
+    categories = {}
+    for name in CONTEXT_CATEGORIES:
+        if name not in cats_raw:
+            raise _invalid(f"context.categories.{name} is required")
+        cr = _obj(cats_raw[name], f"context.categories.{name}")
+        where = f"context.categories.{name}"
+        categories[name] = ContextCategory(
+            name,
+            PhraseSet(_phrases(cr.get("forward", []), f"{where}.forward")),
+            PhraseSet(_phrases(cr.get("backward", []), f"{where}.backward")),
+            PhraseSet(_phrases(cr.get("bidirectional", []), f"{where}.bidirectional")),
+            PhraseSet(_phrases(cr.get("terminators", []), f"{where}.terminators")),
+        )
+        if not (len(categories[name].forward) + len(categories[name].backward)
+                + len(categories[name].bidirectional)):
+            raise _invalid(f"{where} has no trigger phrases")
+    sev = _obj(c.get("severity"), "context.severity")
+    severity = SeverityConfig(
+        terms=PhraseSet(_phrases(sev.get("terms"), "context.severity.terms", allow_empty=False)),
+        negating_words=frozenset(_phrases(sev.get("negating_words"), "context.severity.negating_words")),
+        window_before=_int(sev.get("window_before"), "context.severity.window_before", 1),
+        window_after=_int(sev.get("window_after"), "context.severity.window_after", 0),
+        stop_words=frozenset(_phrases(sev.get("stop_words"), "context.severity.stop_words")),
+    )
+    return ContextLexicon(
+        scope_window_tokens=_int(c.get("scope_window_tokens"), "context.scope_window_tokens", 1),
+        terminators=PhraseSet(_phrases(c.get("terminators"), "context.terminators")),
+        pseudo_triggers=PhraseSet(_phrases(c.get("pseudo_triggers", []), "context.pseudo_triggers")),
+        categories=categories,
+        severity=severity,
+    )
+
+
+def _parse_concepts(raw: dict) -> dict[str, Concept]:
+    if not raw:
+        raise _invalid("concepts must not be empty")
+    concepts = {}
+    for cid, cr in raw.items():
+        where = f"concepts.{cid}"
+        cr = _obj(cr, where)
+        plain = _phrases(cr.get("phrases"), f"{where}.phrases", allow_empty=False)
+        severe = _phrases(cr.get("severe_phrases", []), f"{where}.severe_phrases")
+        clarify = _phrases(cr.get("clarify_phrases", []), f"{where}.clarify_phrases")
+        tagged = ([(p, TIER_PLAIN) for p in plain] + [(p, TIER_SEVERE) for p in severe]
+                  + [(p, TIER_CLARIFY) for p in clarify])
+        sev_terms = cr.get("severity_terms")
+        concepts[cid] = Concept(
+            concept_id=cid,
+            label=_str(cr.get("label"), f"{where}.label"),
+            mentions=PhraseSet(tagged),
+            exclusions=PhraseSet(_phrases(cr.get("exclusion_phrases", []), f"{where}.exclusion_phrases")),
+            severity_terms=None if sev_terms is None else PhraseSet(
+                _phrases(sev_terms, f"{where}.severity_terms", allow_empty=False)),
+        )
+    return concepts
+
+
+def _parse_messages(raw: dict) -> dict[str, Message]:
+    messages = {}
+    for mid, mr in raw.items():
+        where = f"messages.{mid}"
+        mr = _obj(mr, where)
+        kind = mr.get("kind")
+        if kind not in MESSAGE_KINDS:
+            raise _invalid(f"{where}.kind must be one of {sorted(MESSAGE_KINDS)}")
+        messages[mid] = Message(mid, kind, _str(mr.get("text"), f"{where}.text").strip(),
+                                _approval(mr.get("clinical_approval"), f"{where}.clinical_approval"))
+    return messages
+
+
+def _parse_rules(raw: Any, concepts: dict, messages: dict) -> list[Rule]:
+    if not isinstance(raw, list) or not raw:
+        raise _invalid("rules must be a non-empty list")
+    rules, seen = [], set()
+    for i, rr in enumerate(raw):
+        where = f"rules[{i}]"
+        rr = _obj(rr, where)
+        rule_id = _str(rr.get("rule_id"), f"{where}.rule_id")
+        if rule_id in seen:
+            raise _invalid(f"duplicate rule_id {rule_id}")
+        seen.add(rule_id)
+        logic = _obj(rr.get("logic"), f"{where}.logic")
+        comps_raw = logic.get("all_of")
+        if not isinstance(comps_raw, list) or not comps_raw:
+            raise _invalid(f"{where}.logic.all_of must be a non-empty list")
+        components = []
+        for j, cr in enumerate(comps_raw):
+            cr = _obj(cr, f"{where}.logic.all_of[{j}]")
+            cid = cr.get("concept")
+            if cid not in concepts:
+                raise _invalid(f"{where} references unknown concept {cid!r}")
+            req = cr.get("requires_severity")
+            if not isinstance(req, bool):
+                raise _invalid(f"{where}.logic.all_of[{j}].requires_severity must be boolean")
+            components.append(RuleComponent(cid, req))
+        urgent = rr.get("urgent_message_id")
+        clarify = rr.get("clarification_message_id")
+        if urgent not in messages or messages[urgent].kind != "urgent":
+            raise _invalid(f"{where}.urgent_message_id {urgent!r} is not an urgent message")
+        if clarify not in messages or messages[clarify].kind != "clarification":
+            raise _invalid(f"{where}.clarification_message_id {clarify!r} is not a clarification message")
+        rules.append(Rule(
+            rule_id=rule_id,
+            rule_version=_str(rr.get("rule_version"), f"{where}.rule_version"),
+            priority=_int(rr.get("priority"), f"{where}.priority"),
+            warning_sign=_str(rr.get("warning_sign"), f"{where}.warning_sign"),
+            prd_reference=_str(rr.get("prd_reference"), f"{where}.prd_reference"),
+            title=_str(rr.get("title"), f"{where}.title"),
+            components=tuple(components),
+            urgent_message_id=urgent,
+            clarification_message_id=clarify,
+            approval=_approval(rr.get("clinical_approval"), f"{where}.clinical_approval"),
+        ))
+    return rules

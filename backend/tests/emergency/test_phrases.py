@@ -46,6 +46,10 @@ def test_phrase_set_prefers_longest_non_overlapping_matches():
     ]
 
 
+def test_comma_can_be_used_as_a_phrase_slot_for_scope_boundaries():
+    assert compile_phrase(",").match_at(["pain", ",", "cough"], 1) == 2
+
+
 @pytest.mark.parametrize("bad", ["", "   ", "chest? pain?", "chest ||pain", "Chest", "pain!", "<number> days"])
 def test_rejects_malformed_phrases(bad):
     with pytest.raises(PhraseSyntaxError):

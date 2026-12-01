@@ -9,6 +9,7 @@ Syntax, per space-separated slot:
     a|b|c   any one of the listed words
     word?   optional slot (at least one slot must be required)
     <num>   a digit string or a quantity word (a, two, few, several, ...)
+    ,       a literal comma token (used as a scope boundary)
 
 Matching is exact and deterministic: no stemming, no fuzzy matching.
 """
@@ -19,7 +20,7 @@ import re
 from dataclasses import dataclass
 from typing import Iterable, Sequence
 
-_WORD_RE = re.compile(r"^[a-z0-9]+(?:\.[0-9]+)?$")
+_WORD_RE = re.compile(r"^(?:[a-z0-9]+(?:\.[0-9]+)?|,)$")
 _DIGITS_RE = re.compile(r"^\d+(?:\.\d+)?$")
 NUM_PLACEHOLDER = "<num>"
 QUANTITY_WORDS = frozenset(
@@ -72,6 +73,7 @@ class PhraseMatch:
     start: int
     end: int
     source: str
+    tag: str | None = None
 
 
 def compile_phrase(text: str) -> Phrase:
@@ -95,23 +97,32 @@ def compile_phrase(text: str) -> Phrase:
 
 
 class PhraseSet:
-    """A set of phrases matched longest-first, left to right, without overlap."""
+    """A set of phrases matched longest-first, left to right, without overlap.
 
-    def __init__(self, phrases: Iterable[str]):
-        self.phrases = tuple(compile_phrase(p) for p in phrases)
+    Entries are either phrase strings or (phrase, tag) pairs; the tag of the
+    winning phrase is reported on the match.
+    """
+
+    def __init__(self, phrases: Iterable[str | tuple[str, str]]):
+        compiled = []
+        for entry in phrases:
+            text, tag = (entry, None) if isinstance(entry, str) else entry
+            compiled.append((compile_phrase(text), tag))
+        self._entries = tuple(compiled)
+        self.phrases = tuple(p for p, _ in compiled)
 
     def __len__(self) -> int:
-        return len(self.phrases)
+        return len(self._entries)
 
     def find_all(self, words: Sequence[str]) -> list[PhraseMatch]:
         found: list[PhraseMatch] = []
         i = 0
         while i < len(words):
             best: PhraseMatch | None = None
-            for phrase in self.phrases:
+            for phrase, tag in self._entries:
                 end = phrase.match_at(words, i)
                 if end is not None and end > i and (best is None or end > best.end):
-                    best = PhraseMatch(i, end, phrase.source)
+                    best = PhraseMatch(i, end, phrase.source, tag)
             if best is None:
                 i += 1
             else:
