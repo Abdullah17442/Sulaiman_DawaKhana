@@ -149,6 +149,15 @@ class RuleComponent:
 
 
 @dataclass(frozen=True)
+class LogicGroup:
+    """all_of: every child; any_n_of: at least n children (ER-10)."""
+
+    kind: str
+    n: int
+    children: tuple["RuleComponent | LogicGroup", ...]
+
+
+@dataclass(frozen=True)
 class Rule:
     rule_id: str
     rule_version: str
@@ -156,13 +165,28 @@ class Rule:
     warning_sign: str
     prd_reference: str
     title: str
-    components: tuple[RuleComponent, ...]
+    logic: RuleComponent | LogicGroup
     urgent_message_id: str
     clarification_message_id: str
     approval: Approval
     third_person_policy: str = "clarify"
     third_person_urgent_message_id: str | None = None
     clarification_label: str | None = None
+
+    @property
+    def components(self) -> tuple[RuleComponent, ...]:
+        """All concept leaves of the logic tree, depth first."""
+        out: list[RuleComponent] = []
+
+        def walk(node) -> None:
+            if isinstance(node, RuleComponent):
+                out.append(node)
+            else:
+                for child in node.children:
+                    walk(child)
+
+        walk(self.logic)
+        return tuple(out)
 
 
 @dataclass(frozen=True)
@@ -441,6 +465,46 @@ def _parse_thresholds(raw: dict) -> dict[str, Threshold]:
     return out
 
 
+def _parse_logic(node: Any, where: str, concepts: dict, thresholds: dict) -> RuleComponent | LogicGroup:
+    node = _obj(node, where)
+    if "concept" in node:
+        cid = node.get("concept")
+        if cid not in concepts:
+            raise _invalid(f"{where} references unknown concept {cid!r}")
+        req = node.get("requires_severity")
+        if not isinstance(req, bool):
+            raise _invalid(f"{where}.requires_severity must be boolean")
+        ref = None
+        if "severity_threshold" in node:
+            st = _obj(node["severity_threshold"], f"{where}.severity_threshold")
+            if st.get("op") not in THRESHOLD_OPS:
+                raise _invalid(f"{where}: severity_threshold.op must be one of {sorted(THRESHOLD_OPS)}")
+            if st.get("threshold") not in thresholds:
+                raise _invalid(f"{where}: unknown threshold {st.get('threshold')!r}")
+            if concepts[cid].quantity is None:
+                raise _invalid(f"{where}: concept {cid!r} has no quantity to compare")
+            ref = ThresholdRef(st["op"], st["threshold"])
+        return RuleComponent(cid, req, ref)
+    keys = set(node) & {"all_of", "any_n_of"}
+    if len(keys) != 1 or len(node) != 1:
+        raise _invalid(f"{where} must be exactly one of: concept, all_of, any_n_of")
+    if "all_of" in node:
+        children_raw, n, kind = node["all_of"], None, "all_of"
+    else:
+        spec = _obj(node["any_n_of"], f"{where}.any_n_of")
+        children_raw, kind = spec.get("of"), "any_n_of"
+        n = _int(spec.get("n"), f"{where}.any_n_of.n", 1)
+    if not isinstance(children_raw, list) or not children_raw:
+        raise _invalid(f"{where}.{kind} must be a non-empty list")
+    children = tuple(_parse_logic(c, f"{where}.{kind}[{i}]", concepts, thresholds)
+                     for i, c in enumerate(children_raw))
+    if n is None:
+        n = len(children)
+    if n > len(children):
+        raise _invalid(f"{where}.any_n_of.n ({n}) exceeds the number of options ({len(children)})")
+    return LogicGroup(kind, n, children)
+
+
 def _parse_rules(raw: Any, concepts: dict, messages: dict, thresholds: dict) -> list[Rule]:
     if not isinstance(raw, list) or not raw:
         raise _invalid("rules must be a non-empty list")
@@ -453,29 +517,9 @@ def _parse_rules(raw: Any, concepts: dict, messages: dict, thresholds: dict) -> 
             raise _invalid(f"duplicate rule_id {rule_id}")
         seen.add(rule_id)
         logic = _obj(rr.get("logic"), f"{where}.logic")
-        comps_raw = logic.get("all_of")
-        if not isinstance(comps_raw, list) or not comps_raw:
-            raise _invalid(f"{where}.logic.all_of must be a non-empty list")
-        components = []
-        for j, cr in enumerate(comps_raw):
-            cr = _obj(cr, f"{where}.logic.all_of[{j}]")
-            cid = cr.get("concept")
-            if cid not in concepts:
-                raise _invalid(f"{where} references unknown concept {cid!r}")
-            req = cr.get("requires_severity")
-            if not isinstance(req, bool):
-                raise _invalid(f"{where}.logic.all_of[{j}].requires_severity must be boolean")
-            ref = None
-            if "severity_threshold" in cr:
-                st = _obj(cr["severity_threshold"], f"{where}.logic.all_of[{j}].severity_threshold")
-                if st.get("op") not in THRESHOLD_OPS:
-                    raise _invalid(f"{where}: severity_threshold.op must be one of {sorted(THRESHOLD_OPS)}")
-                if st.get("threshold") not in thresholds:
-                    raise _invalid(f"{where}: unknown threshold {st.get('threshold')!r}")
-                if concepts[cid].quantity is None:
-                    raise _invalid(f"{where}: concept {cid!r} has no quantity to compare")
-                ref = ThresholdRef(st["op"], st["threshold"])
-            components.append(RuleComponent(cid, req, ref))
+        if "concept" in logic:
+            raise _invalid(f"{where}.logic must be a group (all_of / any_n_of)")
+        tree = _parse_logic(logic, f"{where}.logic", concepts, thresholds)
         urgent = rr.get("urgent_message_id")
         clarify = rr.get("clarification_message_id")
         if urgent not in messages or messages[urgent].kind != "urgent":
@@ -497,7 +541,7 @@ def _parse_rules(raw: Any, concepts: dict, messages: dict, thresholds: dict) -> 
             warning_sign=_str(rr.get("warning_sign"), f"{where}.warning_sign"),
             prd_reference=_str(rr.get("prd_reference"), f"{where}.prd_reference"),
             title=_str(rr.get("title"), f"{where}.title"),
-            components=tuple(components),
+            logic=tree,
             urgent_message_id=urgent,
             clarification_message_id=clarify,
             approval=_approval(rr.get("clinical_approval"), f"{where}.clinical_approval"),

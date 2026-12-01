@@ -273,17 +273,26 @@ class RawTextMatcher:
         return _NONE, None
 
     def _evaluate_rule(self, rule: Rule, mentions: list[Mention]) -> RuleOutcome | None:
-        levels, evidence, decisive, reasons = [], [], [], set()
+        evidence, decisive, reasons = [], [], set()
+        leaf_level: dict[int, int] = {}
         for comp in rule.components:
             scored = [(*self._level(m, comp, rule), m)
                       for m in mentions if m.concept_id == comp.concept_id]
             best = max((lvl for lvl, _, _ in scored), default=_NONE)
-            evidence.extend(m for lvl, _, m in scored if lvl > _NONE)
+            evidence.extend(m for lvl, _, m in scored if lvl > _NONE and m not in evidence)
             decisive.extend(m for lvl, _, m in scored if lvl == best > _NONE)
             if best == _PARTIAL:
                 reasons |= {r for lvl, r, _ in scored if lvl == _PARTIAL and r}
-            levels.append(best)
-        if min(levels) == _NONE:
+            leaf_level[id(comp)] = best
+
+        def level_of(node) -> int:
+            if isinstance(node, RuleComponent):
+                return leaf_level[id(node)]
+            child_levels = sorted((level_of(c) for c in node.children), reverse=True)
+            return child_levels[node.n - 1]          # all_of has n == len(children)
+
+        level = level_of(rule.logic)
+        if level == _NONE:
             return None
         checks = []
         for comp in rule.components:
@@ -293,8 +302,7 @@ class RawTextMatcher:
                 checks.append(ThresholdCheck(t.name, t.value, t.approval.status, met))
         others = [m.assertion is Assertion.OTHER_EXPERIENCER for m in decisive]
         experiencer = "other" if all(others) else "mixed" if any(others) else "self"
-        status = (EvaluationStatus.MATCHED if min(levels) == _FULL
-                  else EvaluationStatus.NEEDS_CLARIFICATION)
+        status = EvaluationStatus.MATCHED if level == _FULL else EvaluationStatus.NEEDS_CLARIFICATION
         return RuleOutcome(
             rule_id=rule.rule_id,
             rule_version=rule.rule_version,
