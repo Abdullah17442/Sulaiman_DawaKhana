@@ -13,6 +13,9 @@ from .conftest import ids
     ("There is crushing pain in my chest", "EMR-001"),
     ("My chest pain is unbearable", "EMR-001"),
     ("the chest pain is really bad", "EMR-001"),
+    ("severe pain in chest", "EMR-001"),
+    ("it hurts in my chest really bad", "EMR-001"),
+    ("Help, my chest hurts so bad and I cannot breathe", "EMR-001"),
     # 2. Severe breathing difficulty
     ("I can't breathe", "EMR-002"),
     ("severe shortness of breath", "EMR-002"),

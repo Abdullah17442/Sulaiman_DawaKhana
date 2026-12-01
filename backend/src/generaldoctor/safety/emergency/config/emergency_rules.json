@@ -103,7 +103,7 @@
       "label": "chest pain",
       "phrases": [
         "chest pain|pains|ache|aches|aching|discomfort|tightness|pressure|heaviness|hurts|hurting|hurt",
-        "pain|pains|ache|aching|tightness|pressure|heaviness|discomfort in|on|across|around|over my|the chest",
+        "pain|pains|ache|aching|aches|hurts|hurting|hurt|tightness|pressure|heaviness|discomfort in|on|across|around|over my|the? chest",
         "chest is|feels|feel tight|heavy|painful|sore|hurting",
         "tight|painful chest",
         "angina"
