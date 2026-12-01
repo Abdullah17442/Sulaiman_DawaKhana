@@ -222,27 +222,37 @@ class EmergencySafetyEngine:
         return report
 
     def _unavailable(self, evaluation_id, sources, ruleset, case_id, reason, detail) -> EmergencyEvaluation:
-        return EmergencyEvaluation(
-            evaluation_id=evaluation_id,
-            status=EvaluationStatus.ENGINE_UNAVAILABLE,
-            evaluated_at=self._now(),
-            engine_version=ENGINE_VERSION,
-            input_sources=sources,
-            message=GENERIC_URGENT_MESSAGE,
-            messages=(GENERIC_URGENT_MESSAGE,),
-            rule_set_id=getattr(ruleset, "ruleset_id", None),
-            rule_set_version=getattr(ruleset, "version", None),
-            rule_set_sha256=getattr(ruleset, "sha256", None),
-            failure_reason=reason,
-            failure_detail=detail,
-            case_id=case_id,
-        )
+        return unavailable_evaluation(reason, detail, case_id=case_id, evaluation_id=evaluation_id,
+                                      input_sources=sources, ruleset=ruleset, evaluated_at=self._now())
 
     def _now(self) -> str:
         try:
             return self._clock().isoformat()
         except Exception:
             return datetime.now(timezone.utc).isoformat()
+
+
+def unavailable_evaluation(reason: str, detail: str, *, case_id: str | None = None,
+                           evaluation_id: str | None = None,
+                           input_sources: tuple[InputSource, ...] = (),
+                           ruleset: RuleSet | None = None,
+                           evaluated_at: str | None = None) -> EmergencyEvaluation:
+    """Fail-closed result: generic urgent message, explanations withheld."""
+    return EmergencyEvaluation(
+        evaluation_id=evaluation_id or str(uuid.uuid4()),
+        status=EvaluationStatus.ENGINE_UNAVAILABLE,
+        evaluated_at=evaluated_at or datetime.now(timezone.utc).isoformat(),
+        engine_version=ENGINE_VERSION,
+        input_sources=input_sources,
+        message=GENERIC_URGENT_MESSAGE,
+        messages=(GENERIC_URGENT_MESSAGE,),
+        rule_set_id=getattr(ruleset, "ruleset_id", None),
+        rule_set_version=getattr(ruleset, "version", None),
+        rule_set_sha256=getattr(ruleset, "sha256", None),
+        failure_reason=reason,
+        failure_detail=detail,
+        case_id=case_id,
+    )
 
 
 def _validate_inputs(inputs: Any) -> list[SafetyInput]:
@@ -286,4 +296,5 @@ def _dedupe(mentions) -> tuple:
     return tuple(out)
 
 
-__all__: Sequence[str] = ("EmergencySafetyEngine", "ENGINE_VERSION", "SELF_TEST_POSITIVES")
+__all__: Sequence[str] = ("EmergencySafetyEngine", "ENGINE_VERSION", "SELF_TEST_POSITIVES",
+                          "unavailable_evaluation")

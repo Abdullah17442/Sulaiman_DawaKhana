@@ -1,0 +1,121 @@
+"""Safety gate: keep emergency checks ahead of explanations (GDM-S15).
+
+Every orchestration step must pass through `SafetyGate.check` (or
+`run_guarded`) at the checkpoints listed in `Checkpoint`. The gate
+re-evaluates *all* information gathered for the case so far, so compound
+signs spread across several messages or report details are caught.
+
+Downstream work (medical search, Gemini, disease models, final
+explanations, any guidance) runs only after a successful NO_MATCH. On an
+emergency, a clarification, or any engine failure it is not called at all -
+in particular, Gemini is never used as a substitute emergency evaluator.
+
+This module imports nothing outside the safety package.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Any, Callable, Generic, TypeVar
+
+from .emergency.engine import unavailable_evaluation
+from .emergency.models import (
+    EmergencyEvaluation,
+    EvaluationStatus,
+    InputSource,
+    ResolvedMessage,
+    SafetyInput,
+)
+
+_log = logging.getLogger(__name__)
+T = TypeVar("T")
+
+
+class Checkpoint(str, Enum):
+    FIRST_MESSAGE = "first_message"
+    NEW_ANSWER = "new_answer"
+    REPORT_DETAIL_EXTRACTED = "report_detail_extracted"
+    REPORT_TEXT_EXTRACTED = "report_text_extracted"
+    BEFORE_MEDICAL_SEARCH = "before_medical_search"
+    BEFORE_LLM = "before_llm"
+    BEFORE_DISEASE_MODEL = "before_disease_model"
+    BEFORE_FINAL_EXPLANATION = "before_final_explanation"
+    BEFORE_GUIDANCE = "before_guidance"
+
+
+@dataclass
+class CaseSafetyContext:
+    """All safety-relevant text gathered for one case, in arrival order."""
+
+    case_id: str
+    inputs: list[SafetyInput] = field(default_factory=list)
+
+    def add(self, text: str, source: InputSource, input_id: str | None = None) -> None:
+        self.inputs.append(SafetyInput(text, source, input_id))
+
+
+@dataclass(frozen=True)
+class GateDecision:
+    checkpoint: Checkpoint
+    evaluation: EmergencyEvaluation
+    proceed: bool                          # True only after a successful no_match
+    user_message: ResolvedMessage | None   # show this before anything else
+    retry_allowed: bool
+
+    @property
+    def status(self) -> EvaluationStatus:
+        return self.evaluation.status
+
+
+@dataclass(frozen=True)
+class GuardedOutcome(Generic[T]):
+    decision: GateDecision
+    value: T | None = None
+    service_error: Exception | None = None   # downstream failed after a no_match
+
+
+class SafetyGate:
+    def __init__(self, engine: Any):
+        self._engine = engine
+
+    def check(self, case: CaseSafetyContext, checkpoint: Checkpoint) -> GateDecision:
+        try:
+            if self._engine is None:
+                raise RuntimeError("no emergency engine configured")
+            evaluation = self._engine.evaluate(list(case.inputs), case_id=case.case_id)
+            if not isinstance(evaluation, EmergencyEvaluation):
+                raise TypeError(f"engine returned {type(evaluation).__name__}")
+        except Exception as e:
+            _log.exception("emergency engine failed at %s", checkpoint.value)
+            evaluation = unavailable_evaluation("engine_crashed", f"{type(e).__name__}: {e}",
+                                                case_id=case.case_id)
+
+        failed = evaluation.status is EvaluationStatus.ENGINE_UNAVAILABLE
+        return GateDecision(
+            checkpoint=checkpoint,
+            evaluation=evaluation,
+            proceed=evaluation.explanations_allowed,
+            user_message=evaluation.message,
+            retry_allowed=self.can_retry() if failed else True,
+        )
+
+    def can_retry(self) -> bool:
+        """The user may retry only once the engine is operational again."""
+        try:
+            return bool(self._engine is not None and self._engine.is_operational())
+        except Exception:
+            return False
+
+    def run_guarded(self, case: CaseSafetyContext, checkpoint: Checkpoint,
+                    step: Callable[[], T]) -> GuardedOutcome[T]:
+        decision = self.check(case, checkpoint)
+        if not decision.proceed:
+            return GuardedOutcome(decision)
+        try:
+            return GuardedOutcome(decision, value=step())
+        except Exception as e:
+            # A downstream outage is a service problem, never a safety verdict.
+            _log.warning("downstream step failed at %s: %s", checkpoint.value, e)
+            return GuardedOutcome(decision, service_error=e)
