@@ -72,6 +72,16 @@ class RuleOutcome:
 
 
 @dataclass(frozen=True)
+class ResolvedMessage:
+    message_id: str
+    kind: str                         # urgent / clarification
+    text: str
+    clinical_approval_status: str
+    rule_ids: tuple[str, ...] = ()
+    is_fallback: bool = False
+
+
+@dataclass(frozen=True)
 class MatchReport:
     """Pure matcher output (no messages, timestamps or audit)."""
 
