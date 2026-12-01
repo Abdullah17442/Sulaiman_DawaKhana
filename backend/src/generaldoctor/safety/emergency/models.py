@@ -34,6 +34,27 @@ class Assertion(str, Enum):
 
 
 @dataclass(frozen=True)
+class Quantity:
+    """A numeric value found in text (ER-01). Token indices are sentence-local."""
+
+    kind: str                     # "temperature"
+    value_c: float | None         # None when the value is implausible / scale unknown
+    unit: str | None              # "C" / "F" / None
+    unit_inferred: bool
+    start: int
+    end: int
+    raw_text: str = ""
+
+
+@dataclass(frozen=True)
+class ThresholdCheck:
+    name: str
+    value: float | None
+    approval_status: str
+    met: bool
+
+
+@dataclass(frozen=True)
 class SafetyInput:
     text: str
     source: InputSource = InputSource.USER_MESSAGE
@@ -57,6 +78,7 @@ class Mention:
     severity_text: str | None = None
     modifiers: tuple[str, ...] = ()   # e.g. ("negation:never",)
     past_form: bool = False           # reported with a past-event verb ("fainted", "had")
+    quantity: Quantity | None = None
 
 
 @dataclass(frozen=True)
@@ -72,6 +94,7 @@ class RuleOutcome:
     evidence: tuple[Mention, ...]
     experiencer: str = "self"                       # self / other / mixed
     third_person_urgent_message_id: str | None = None
+    thresholds: tuple[ThresholdCheck, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -165,6 +188,9 @@ def _mention_dict(m: Mention) -> dict:
         "inputIndex": m.input_index,
         "inputSource": m.source.value,
         "modifiers": list(m.modifiers),
+        "quantity": None if m.quantity is None else {
+            "rawText": m.quantity.raw_text, "unit": m.quantity.unit,
+            "unitInferred": m.quantity.unit_inferred, "valueC": m.quantity.value_c},
     }
 
 
@@ -178,6 +204,8 @@ def _outcome_dict(o: RuleOutcome) -> dict:
         "experiencer": o.experiencer,
         "clinicalApprovalStatus": o.clinical_approval_status,
         "evidence": [_mention_dict(m) for m in o.evidence],
+        "thresholds": [{"name": t.name, "value": t.value, "approvalStatus": t.approval_status,
+                        "met": t.met} for t in o.thresholds],
     }
 
 

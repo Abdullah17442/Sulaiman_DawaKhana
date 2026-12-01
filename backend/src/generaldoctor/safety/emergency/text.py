@@ -18,7 +18,7 @@ from dataclasses import dataclass
 # Arabic-script diacritics (harakat, superscript alef) and zero-width (non-)joiners.
 _MARKS = "ً-ٰٟ‌‍"
 _TOKEN_RE = re.compile(
-    r"(?P<num>\d+(?:\.\d+)?)"
+    r"(?P<num>\d+(?:[.\u066B]\d+)?)"   # incl. Arabic decimal separator
     r"|(?P<word>[^\W_](?:[^\W_]|[" + _MARKS + r"])*(?:'[^\W_]+)?)"
     r"|(?P<punct>[,;:.!?\n۔؟،؛])"
 )
@@ -34,7 +34,8 @@ _LETTER_FOLD = str.maketrans({
     "ي": "ی", "ى": "ی",   # Arabic yeh, alef maksura -> Farsi yeh
     "ك": "ک",                       # Arabic kaf -> keheh
     "ه": "ہ", "ة": "ہ",   # Arabic heh, teh marbuta -> heh goal
-    "،": ",",                            # Arabic comma
+    "\u060C": ",",                            # Arabic comma
+    "\u066B": ".",                            # Arabic decimal separator
     **{chr(0x0660 + i): str(i) for i in range(10)},   # Arabic-Indic digits
     **{chr(0x06F0 + i): str(i) for i in range(10)},   # Extended Arabic-Indic (Urdu) digits
 })

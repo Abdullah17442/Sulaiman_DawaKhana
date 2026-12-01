@@ -12,6 +12,8 @@ Pipeline per input:
 
 from __future__ import annotations
 
+import dataclasses
+import operator
 from dataclasses import dataclass
 from typing import Sequence
 
@@ -20,12 +22,17 @@ from .models import (
     EvaluationStatus,
     MatchReport,
     Mention,
+    Quantity,
     RuleOutcome,
     SafetyInput,
+    ThresholdCheck,
 )
 from .phrases import PhraseMatch, PhraseSet
-from .rules import TIER_CLARIFY, TIER_SEVERE, Concept, Rule, RuleSet
+from .quantities import extract_temperatures
+from .rules import TIER_CLARIFY, TIER_SEVERE, Concept, Rule, RuleComponent, RuleSet
 from .text import Token, apply_spelling_variants, tokenize
+
+_OPS = {">=": operator.ge, ">": operator.gt, "<=": operator.le, "<": operator.lt}
 
 # Mention levels for rule evaluation.
 _NONE, _PARTIAL, _FULL = 0, 1, 2
@@ -89,6 +96,7 @@ class RawTextMatcher:
                  for m in concept.mentions.find_all(words)]
         concept_tokens = {i for _, m in found for i in range(m.start, m.end)}
         cues = self._cues_in(words, concept_tokens)
+        temperatures = extract_temperatures(words, self.ruleset.context.unitless_temperature_ranges)
         out = []
         for concept, m in found:
             assertion, modifiers = self._assertion(concept, words, m, cues)
@@ -108,8 +116,30 @@ class RawTextMatcher:
                 else _quote(item.text, sentence, severity.start, severity.end),
                 modifiers=modifiers,
                 past_form=self._past_form(words, m),
+                quantity=self._quantity(concept, words, m, temperatures, item.text, sentence),
             ))
         return out
+
+    def _quantity(self, concept: Concept, words: list[str], m: PhraseMatch,
+                  found: list[Quantity], text: str, sentence: list[Token]) -> Quantity | None:
+        """The first quantity inside, or within the window around, the mention."""
+        spec = concept.quantity
+        if spec is None:
+            return None
+        stops = self.ruleset.context.severity.stop_words
+        for q in found:
+            if q.start < m.end and q.end > m.start:
+                pass                                              # overlaps the phrase
+            elif q.end <= m.start and m.start - q.end <= spec.window_before:
+                if any(words[i] in stops for i in range(q.end, m.start)):
+                    continue
+            elif q.start >= m.end and q.start - m.end <= spec.window_after:
+                if any(words[i] in stops for i in range(m.end, q.start)):
+                    continue
+            else:
+                continue
+            return dataclasses.replace(q, raw_text=_quote(text, sentence, q.start, q.end))
+        return None
 
     def _past_form(self, words: list[str], m: PhraseMatch) -> bool:
         """Is the mention reported with a past-event verb (in or just before it)?"""
@@ -201,8 +231,17 @@ class RawTextMatcher:
 
     # ------------------------------------------------------------------ rules
 
-    @staticmethod
-    def _level(mention: Mention, requires_severity: bool, rule: Rule) -> int:
+    def _threshold_met(self, mention: Mention, comp: RuleComponent) -> bool:
+        ref = comp.severity_threshold
+        if ref is None or mention.quantity is None or mention.quantity.value_c is None:
+            return False
+        threshold = self.ruleset.thresholds[ref.name]
+        if threshold.value is None:
+            return False                        # not clinically set: never satisfied
+        return _OPS[ref.op](mention.quantity.value_c, threshold.value)
+
+    def _level(self, mention: Mention, comp: RuleComponent, rule: Rule) -> int:
+        requires_severity = comp.requires_severity
         assertion = mention.assertion
         if assertion is Assertion.OTHER_EXPERIENCER:
             # ER-04: a current emergency in another person is treated like the
@@ -214,7 +253,8 @@ class RawTextMatcher:
                 return _PARTIAL
             assertion = Assertion.AFFIRMED
         if assertion is Assertion.AFFIRMED:
-            if mention.tier != TIER_CLARIFY and (mention.severe or not requires_severity):
+            severe = mention.severe or self._threshold_met(mention, comp)
+            if mention.tier != TIER_CLARIFY and (severe or not requires_severity):
                 return _FULL
             return _PARTIAL
         if assertion is Assertion.UNCERTAIN:
@@ -224,7 +264,7 @@ class RawTextMatcher:
     def _evaluate_rule(self, rule: Rule, mentions: list[Mention]) -> RuleOutcome | None:
         levels, evidence, decisive = [], [], []
         for comp in rule.components:
-            scored = [(self._level(m, comp.requires_severity, rule), m)
+            scored = [(self._level(m, comp, rule), m)
                       for m in mentions if m.concept_id == comp.concept_id]
             best = max((lvl for lvl, _ in scored), default=_NONE)
             evidence.extend(m for lvl, m in scored if lvl > _NONE)
@@ -232,6 +272,12 @@ class RawTextMatcher:
             levels.append(best)
         if min(levels) == _NONE:
             return None
+        checks = []
+        for comp in rule.components:
+            if comp.severity_threshold:
+                t = self.ruleset.thresholds[comp.severity_threshold.name]
+                met = any(self._threshold_met(m, comp) for m in mentions if m.concept_id == comp.concept_id)
+                checks.append(ThresholdCheck(t.name, t.value, t.approval.status, met))
         others = [m.assertion is Assertion.OTHER_EXPERIENCER for m in decisive]
         experiencer = "other" if all(others) else "mixed" if any(others) else "self"
         status = (EvaluationStatus.MATCHED if min(levels) == _FULL
@@ -248,6 +294,7 @@ class RawTextMatcher:
             evidence=tuple(evidence),
             experiencer=experiencer,
             third_person_urgent_message_id=rule.third_person_urgent_message_id,
+            thresholds=tuple(checks),
         )
 
 

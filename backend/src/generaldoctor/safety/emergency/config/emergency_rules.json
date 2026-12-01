@@ -76,6 +76,19 @@
       ],
       "window_before": 3
     },
+    "temperature_units": {
+      "_comment": "Unit plausibility ranges for unit-less numbers (engineering, not clinical thresholds).",
+      "unitless_ranges": {
+        "C": [
+          30,
+          45
+        ],
+        "F": [
+          86,
+          113
+        ]
+      }
+    },
     "terminators": [
       "but",
       "however",
@@ -472,7 +485,7 @@
         "fever|fevers|feverish|febrile",
         "high|raised|elevated temperature",
         "running a temperature",
-        "temperature|temp of <num>"
+        "temperature|temp of? is? <num>"
       ],
       "severe_phrases": [],
       "clarify_phrases": [],
@@ -483,7 +496,12 @@
         "dangerously high",
         "really high",
         "super high"
-      ]
+      ],
+      "quantity": {
+        "kind": "temperature",
+        "window_before": 3,
+        "window_after": 4
+      }
     },
     "dehydration": {
       "label": "dehydration",
@@ -690,7 +708,11 @@
         "all_of": [
           {
             "concept": "fever",
-            "requires_severity": true
+            "requires_severity": true,
+            "severity_threshold": {
+              "op": ">=",
+              "threshold": "T_fever_very_high"
+            }
           },
           {
             "concept": "confusion",
@@ -1033,6 +1055,18 @@
         "approved_at": null
       },
       "text": "You described chest pain with shortness of breath in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact your local emergency services. Do not wait for this application to assess their symptoms."
+    }
+  },
+  "thresholds": {
+    "T_fever_very_high": {
+      "quantity": "temperature_c",
+      "value": null,
+      "description": "Body temperature (deg C) at or above which a fever counts as 'very high' for EMR-008. PENDING CLINICAL DECISION - engineering must not set this value.",
+      "clinical_approval": {
+        "status": "draft",
+        "approved_by": null,
+        "approved_at": null
+      }
     }
   }
 }

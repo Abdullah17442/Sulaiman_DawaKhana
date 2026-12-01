@@ -43,6 +43,8 @@ CONTEXT_CATEGORIES: tuple[str, ...] = (
     "uncertainty",
 )
 APPROVAL_STATUSES = frozenset({"draft", "approved", "retired"})
+THRESHOLD_OPS = frozenset({">=", ">", "<=", "<"})
+QUANTITY_KINDS = frozenset({"temperature"})
 # ER-04: how a rule treats mentions about another person.
 THIRD_PERSON_POLICIES = frozenset({"match_if_current", "clarify", "ignore"})
 MESSAGE_KINDS = frozenset({"urgent", "clarification"})
@@ -92,6 +94,7 @@ class ContextLexicon:
     severity: SeverityConfig
     past_event_words: frozenset[str] = frozenset()
     past_event_window: int = 0
+    unitless_temperature_ranges: Mapping[str, tuple[float, float]] = field(default_factory=dict)
 
 
 # Tags used on a concept's combined PhraseSet.
@@ -107,12 +110,38 @@ class Concept:
     mentions: PhraseSet          # tagged plain / severe / clarify
     exclusions: PhraseSet
     severity_terms: PhraseSet | None   # overrides the generic severity terms
+    quantity: "QuantitySpec | None" = None
+
+
+@dataclass(frozen=True)
+class QuantitySpec:
+    kind: str
+    window_before: int
+    window_after: int
+
+
+@dataclass(frozen=True)
+class ThresholdRef:
+    op: str
+    name: str
+
+
+@dataclass(frozen=True)
+class Threshold:
+    """A named clinical threshold. value stays None until clinically set (ER-01)."""
+
+    name: str
+    quantity: str
+    value: float | None
+    description: str
+    approval: Approval
 
 
 @dataclass(frozen=True)
 class RuleComponent:
     concept_id: str
     requires_severity: bool
+    severity_threshold: ThresholdRef | None = None
 
 
 @dataclass(frozen=True)
@@ -151,6 +180,7 @@ class RuleSet:
     messages: Mapping[str, Message]
     sha256: str
     spelling_variants: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    thresholds: Mapping[str, Threshold] = field(default_factory=dict)
 
 
 # --------------------------------------------------------------------------
@@ -245,7 +275,8 @@ def _parse(data: Any, sha256: str | None) -> RuleSet:
     variants = _parse_spelling_variants(_obj(d.get("normalization", {}), "normalization"),
                                         context, concepts)
     messages = _parse_messages(_obj(d.get("messages"), "messages"))
-    rules = _parse_rules(d.get("rules"), concepts, messages)
+    thresholds = _parse_thresholds(_obj(d.get("thresholds", {}), "thresholds"))
+    rules = _parse_rules(d.get("rules"), concepts, messages, thresholds)
 
     active = tuple(sorted((r for r in rules if r.approval.status != "retired"),
                           key=lambda r: (r.priority, r.rule_id)))
@@ -258,6 +289,10 @@ def _parse(data: Any, sha256: str | None) -> RuleSet:
         used_msgs = {m for r in active for m in (r.urgent_message_id, r.clarification_message_id)}
         unapproved = [r.rule_id for r in active if r.approval.status != "approved"]
         unapproved += [m for m in sorted(used_msgs) if messages[m].approval.status != "approved"]
+        used_thresholds = {c.severity_threshold.name for r in active for c in r.components
+                           if c.severity_threshold}
+        unapproved += [t for t in sorted(used_thresholds)
+                       if thresholds[t].approval.status != "approved" or thresholds[t].value is None]
         if unapproved:
             raise _invalid(f"ruleset marked approved but these are not: {unapproved}")
 
@@ -265,7 +300,7 @@ def _parse(data: Any, sha256: str | None) -> RuleSet:
         sha256 = hashlib.sha256(
             json.dumps(d, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
     return RuleSet(ruleset_id, version, schema_version, approval, context,
-                   concepts, active, messages, sha256, variants)
+                   concepts, active, messages, sha256, variants, thresholds)
 
 
 def _parse_context(c: dict) -> ContextLexicon:
@@ -295,7 +330,17 @@ def _parse_context(c: dict) -> ContextLexicon:
         stop_words=frozenset(_phrases(sev.get("stop_words"), "context.severity.stop_words")),
     )
     past = _obj(c.get("past_event", {"words": [], "window_before": 0}), "context.past_event")
+    ranges_raw = _obj(_obj(c.get("temperature_units", {"unitless_ranges": {}}), "context.temperature_units")
+                      .get("unitless_ranges", {}), "context.temperature_units.unitless_ranges")
+    ranges = {}
+    for unit, bounds in ranges_raw.items():
+        if unit not in ("C", "F") or not (isinstance(bounds, list) and len(bounds) == 2
+                                          and all(isinstance(b, (int, float)) for b in bounds)
+                                          and bounds[0] < bounds[1]):
+            raise _invalid(f"context.temperature_units.unitless_ranges.{unit} must be [low, high]")
+        ranges[unit] = (float(bounds[0]), float(bounds[1]))
     return ContextLexicon(
+        unitless_temperature_ranges=ranges,
         past_event_words=frozenset(fold(w) for w in _phrases(past.get("words"), "context.past_event.words")),
         past_event_window=_int(past.get("window_before"), "context.past_event.window_before", 0),
         scope_window_tokens=_int(c.get("scope_window_tokens"), "context.scope_window_tokens", 1),
@@ -319,6 +364,13 @@ def _parse_concepts(raw: dict) -> dict[str, Concept]:
         tagged = ([(p, TIER_PLAIN) for p in plain] + [(p, TIER_SEVERE) for p in severe]
                   + [(p, TIER_CLARIFY) for p in clarify])
         sev_terms = cr.get("severity_terms")
+        quantity = None
+        if "quantity" in cr:
+            qr = _obj(cr["quantity"], f"{where}.quantity")
+            if qr.get("kind") not in QUANTITY_KINDS:
+                raise _invalid(f"{where}.quantity.kind must be one of {sorted(QUANTITY_KINDS)}")
+            quantity = QuantitySpec(qr["kind"], _int(qr.get("window_before"), f"{where}.quantity.window_before"),
+                                    _int(qr.get("window_after"), f"{where}.quantity.window_after"))
         concepts[cid] = Concept(
             concept_id=cid,
             label=_str(cr.get("label"), f"{where}.label"),
@@ -326,6 +378,7 @@ def _parse_concepts(raw: dict) -> dict[str, Concept]:
             exclusions=PhraseSet(_phrases(cr.get("exclusion_phrases", []), f"{where}.exclusion_phrases")),
             severity_terms=None if sev_terms is None else PhraseSet(
                 _phrases(sev_terms, f"{where}.severity_terms", allow_empty=False)),
+            quantity=quantity,
         )
     return concepts
 
@@ -343,7 +396,24 @@ def _parse_messages(raw: dict) -> dict[str, Message]:
     return messages
 
 
-def _parse_rules(raw: Any, concepts: dict, messages: dict) -> list[Rule]:
+def _parse_thresholds(raw: dict) -> dict[str, Threshold]:
+    out = {}
+    for name, tr in raw.items():
+        where = f"thresholds.{name}"
+        tr = _obj(tr, where)
+        value = tr.get("value")
+        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))):
+            raise _invalid(f"{where}.value must be a number or null")
+        approval = _approval(tr.get("clinical_approval"), f"{where}.clinical_approval")
+        if approval.status == "approved" and value is None:
+            raise _invalid(f"{where}: an approved threshold needs a value")
+        out[name] = Threshold(name, _str(tr.get("quantity"), f"{where}.quantity"),
+                              None if value is None else float(value),
+                              _str(tr.get("description"), f"{where}.description"), approval)
+    return out
+
+
+def _parse_rules(raw: Any, concepts: dict, messages: dict, thresholds: dict) -> list[Rule]:
     if not isinstance(raw, list) or not raw:
         raise _invalid("rules must be a non-empty list")
     rules, seen = [], set()
@@ -367,7 +437,17 @@ def _parse_rules(raw: Any, concepts: dict, messages: dict) -> list[Rule]:
             req = cr.get("requires_severity")
             if not isinstance(req, bool):
                 raise _invalid(f"{where}.logic.all_of[{j}].requires_severity must be boolean")
-            components.append(RuleComponent(cid, req))
+            ref = None
+            if "severity_threshold" in cr:
+                st = _obj(cr["severity_threshold"], f"{where}.logic.all_of[{j}].severity_threshold")
+                if st.get("op") not in THRESHOLD_OPS:
+                    raise _invalid(f"{where}: severity_threshold.op must be one of {sorted(THRESHOLD_OPS)}")
+                if st.get("threshold") not in thresholds:
+                    raise _invalid(f"{where}: unknown threshold {st.get('threshold')!r}")
+                if concepts[cid].quantity is None:
+                    raise _invalid(f"{where}: concept {cid!r} has no quantity to compare")
+                ref = ThresholdRef(st["op"], st["threshold"])
+            components.append(RuleComponent(cid, req, ref))
         urgent = rr.get("urgent_message_id")
         clarify = rr.get("clarification_message_id")
         if urgent not in messages or messages[urgent].kind != "urgent":
