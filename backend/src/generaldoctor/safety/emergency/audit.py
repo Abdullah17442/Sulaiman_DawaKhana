@@ -135,3 +135,94 @@ def verify_chain(path: Path | str) -> bool:
     except (OSError, ValueError, KeyError):
         return False
     return True
+
+
+class OutboxAuditSink:
+    """Durable local outbox in front of a primary audit sink (ER-09).
+
+    record() only appends to a local JSONL outbox (fast, fsync'd), so a slow
+    or failing primary store never delays urgent guidance. A drainer
+    forwards records to the primary in order and removes them once written;
+    the primary computes its hash chain at that point, so the chain stays
+    intact. health() reports "degraded" while records are pending or the
+    last delivery failed.
+    """
+
+    def __init__(self, primary: AuditSink, outbox_path: Path | str, *,
+                 background: bool = True, retry_seconds: float = 5.0):
+        self.primary = primary
+        self.path = Path(outbox_path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._append_lock = threading.Lock()
+        self._drain_lock = threading.Lock()
+        self._failures = 0
+        self._last_error: str | None = None
+        self._retry = retry_seconds
+        self._wake = threading.Event()
+        self._stop = threading.Event()
+        self._worker = None
+        if background:
+            self._worker = threading.Thread(target=self._run, name="audit-outbox", daemon=True)
+            self._worker.start()
+
+    def record(self, record: dict) -> None:
+        line = _canonical(record).decode("utf-8") + "\n"
+        with self._append_lock:
+            with self.path.open("a", encoding="utf-8") as f:
+                f.write(line)
+                f.flush()
+                os.fsync(f.fileno())
+        self._wake.set()
+
+    def _pending_lines(self) -> list[str]:
+        if not self.path.exists():
+            return []
+        with self.path.open("r", encoding="utf-8") as f:
+            return [line for line in f if line.strip()]
+
+    def flush(self) -> int:
+        """Deliver pending records in order; returns how many were delivered."""
+        with self._drain_lock:
+            with self._append_lock:
+                pending = self._pending_lines()
+            delivered = 0
+            for line in pending:
+                try:
+                    self.primary.record(json.loads(line))
+                except Exception as e:
+                    self._failures += 1
+                    self._last_error = f"{type(e).__name__}: {e}"
+                    break
+                delivered += 1
+            if delivered:
+                with self._append_lock:
+                    remaining = self._pending_lines()[delivered:]
+                    tmp = self.path.with_name(self.path.name + ".tmp")
+                    tmp.write_text("".join(remaining), encoding="utf-8")
+                    os.replace(tmp, self.path)
+            if delivered == len(pending):
+                self._last_error = None
+            return delivered
+
+    def health(self) -> dict:
+        with self._append_lock:
+            pending = len(self._pending_lines())
+        degraded = pending > 0 or self._last_error is not None
+        return {"status": "degraded" if degraded else "ok", "pending": pending,
+                "failures": self._failures, "lastError": self._last_error}
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            self._wake.wait(self._retry)
+            self._wake.clear()
+            try:
+                self.flush()
+            except Exception:       # never let the drainer die
+                self._failures += 1
+
+    def close(self, timeout: float | None = None) -> None:
+        self._stop.set()
+        self._wake.set()
+        if self._worker is not None:
+            self._worker.join(timeout)
+        self.flush()
