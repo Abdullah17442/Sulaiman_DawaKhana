@@ -205,8 +205,8 @@
         "can|could not feel my"
       ],
       "severe_phrases": [
-        "can|could not move my? arm|arms|leg|legs|hand|hands|face|side|body",
-        "unable to move my? arm|arms|leg|legs|hand|hands|face|side|body",
+        "can|could not move my? left|right? arm|arms|leg|legs|hand|hands|face|side|body",
+        "unable to move my? left|right? arm|arms|leg|legs|hand|hands|face|side|body",
         "paralysed|paralyzed|paralysis",
         "face is? drooping|droopy",
         "drooping face",
