@@ -89,3 +89,100 @@ class MatchReport:
     matched: tuple[RuleOutcome, ...]
     clarifications: tuple[RuleOutcome, ...]
     mentions: tuple[Mention, ...] = field(default=())
+
+
+@dataclass(frozen=True)
+class EmergencyEvaluation:
+    """The engine's answer. ENGINE_UNAVAILABLE is a failure, never 'safe'."""
+
+    evaluation_id: str
+    status: EvaluationStatus
+    evaluated_at: str                              # ISO 8601, UTC
+    engine_version: str
+    input_sources: tuple[InputSource, ...]
+    message: ResolvedMessage | None
+    messages: tuple[ResolvedMessage, ...] = ()
+    matched_rules: tuple[RuleOutcome, ...] = ()
+    clarification_rules: tuple[RuleOutcome, ...] = ()
+    triggering_evidence: tuple[Mention, ...] = ()
+    mentions: tuple[Mention, ...] = ()             # every mention considered, incl. negated
+    rule_set_id: str | None = None
+    rule_set_version: str | None = None
+    rule_set_sha256: str | None = None
+    failure_reason: str | None = None
+    failure_detail: str | None = None
+    case_id: str | None = None
+    audit_recorded: bool = False
+
+    @property
+    def explanations_allowed(self) -> bool:
+        """Normal medical guidance may proceed only after a successful no_match."""
+        return self.status is EvaluationStatus.NO_MATCH and self.failure_reason is None
+
+    @property
+    def clinical_approval_status(self) -> str | None:
+        statuses = [o.clinical_approval_status for o in self.matched_rules + self.clarification_rules]
+        statuses += [m.clinical_approval_status for m in self.messages]
+        if not statuses:
+            return None
+        return "approved" if all(s == "approved" for s in statuses) else "draft"
+
+    def to_dict(self) -> dict:
+        return {
+            "evaluationId": self.evaluation_id,
+            "caseId": self.case_id,
+            "status": self.status.value,
+            "matchedRules": [_outcome_dict(o) for o in self.matched_rules],
+            "clarificationRules": [_outcome_dict(o) for o in self.clarification_rules],
+            "ruleSetId": self.rule_set_id,
+            "ruleVersion": self.rule_set_version,
+            "ruleSetSha256": self.rule_set_sha256,
+            "triggeringEvidence": [_mention_dict(m) for m in self.triggering_evidence],
+            "message": None if self.message is None else _message_dict(self.message),
+            "messages": [_message_dict(m) for m in self.messages],
+            "evaluatedAt": self.evaluated_at,
+            "inputSources": [s.value for s in self.input_sources],
+            "clinicalApprovalStatus": self.clinical_approval_status,
+            "explanationsAllowed": self.explanations_allowed,
+            "failureReason": self.failure_reason,
+            "engineVersion": self.engine_version,
+        }
+
+
+def _mention_dict(m: Mention) -> dict:
+    return {
+        "concept": m.concept_id,
+        "matchedText": m.matched_text,
+        "phrase": m.phrase,
+        "assertion": m.assertion.value,
+        "severe": m.severe,
+        "severityText": m.severity_text,
+        "charStart": m.char_start,
+        "charEnd": m.char_end,
+        "inputIndex": m.input_index,
+        "inputSource": m.source.value,
+        "modifiers": list(m.modifiers),
+    }
+
+
+def _outcome_dict(o: RuleOutcome) -> dict:
+    return {
+        "ruleId": o.rule_id,
+        "ruleVersion": o.rule_version,
+        "warningSign": o.warning_sign,
+        "title": o.title,
+        "result": o.status.value,
+        "clinicalApprovalStatus": o.clinical_approval_status,
+        "evidence": [_mention_dict(m) for m in o.evidence],
+    }
+
+
+def _message_dict(m: ResolvedMessage) -> dict:
+    return {
+        "messageId": m.message_id,
+        "kind": m.kind,
+        "text": m.text,
+        "clinicalApprovalStatus": m.clinical_approval_status,
+        "ruleIds": list(m.rule_ids),
+        "isFallback": m.is_fallback,
+    }
