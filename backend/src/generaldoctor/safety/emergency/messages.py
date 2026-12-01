@@ -7,6 +7,7 @@ no network or API of any kind.
 
 from __future__ import annotations
 
+from .contacts import GENERIC_SERVICES_TEXT, SERVICES_PLACEHOLDER
 from .models import EvaluationStatus, MatchReport, ResolvedMessage
 from .rules import SYMPTOM_PLACEHOLDER, RuleSet
 
@@ -28,7 +29,8 @@ class MessageResolutionError(Exception):
     """A rule matched but its message cannot be produced."""
 
 
-def resolve_messages(report: MatchReport, ruleset: RuleSet) -> tuple[ResolvedMessage, ...]:
+def resolve_messages(report: MatchReport, ruleset: RuleSet,
+                     services_text: str = GENERIC_SERVICES_TEXT) -> tuple[ResolvedMessage, ...]:
     if report.status is EvaluationStatus.MATCHED:
         outcomes, attr = report.matched, "urgent_message_id"
     elif report.status is EvaluationStatus.NEEDS_CLARIFICATION:
@@ -62,6 +64,7 @@ def resolve_messages(report: MatchReport, ruleset: RuleSet) -> tuple[ResolvedMes
         if message is None or not message.text.strip():
             raise MessageResolutionError(f"message {message_id!r} is missing")
         text = message.text if label is None else message.text.replace(SYMPTOM_PLACEHOLDER, label)
+        text = text.replace(SERVICES_PLACEHOLDER, services_text)      # ER-07
         resolved.append(ResolvedMessage(
             message_id=resolved_id,
             kind=message.kind,

@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "version": "0.1.0-draft",
+  "max_age_days": 365,
+  "notes": "UNVERIFIED DRAFT. An entry is shown to users only after a named person verifies it against an authoritative source and fills source, verified_by and verified_at (ISO date). Entries older than max_age_days are treated as unverified. Coverage of Rescue 1122 differs by province/region; verify per region before enabling.",
+  "countries": {
+    "PK": {
+      "services": [
+        {"name": "Rescue 1122", "number": "1122", "source": null, "verified_by": null, "verified_at": null},
+        {"name": "Edhi ambulance", "number": "115", "source": null, "verified_by": null, "verified_at": null}
+      ]
+    }
+  }
+}

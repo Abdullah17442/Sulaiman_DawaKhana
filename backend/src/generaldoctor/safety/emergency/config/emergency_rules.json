@@ -808,7 +808,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You described severe chest pain. Severe chest pain can be a sign of a medical emergency. Seek urgent medical care now or contact your local emergency services. Do not wait for this application to assess your symptoms."
+      "text": "You described severe chest pain. Severe chest pain can be a sign of a medical emergency. Seek urgent medical care now or contact {emergency_services}. Do not wait for this application to assess your symptoms."
     },
     "MSG-CLARIFY-EMR-001": {
       "kind": "clarification",
@@ -817,7 +817,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You mentioned chest pain. Is the pain severe, and is it happening now? If you or someone with you has severe chest pain now, or you are not sure, seek urgent medical care now or contact your local emergency services."
+      "text": "You mentioned chest pain. Is the pain severe, and is it happening now? If you or someone with you has severe chest pain now, or you are not sure, seek urgent medical care now or contact {emergency_services}."
     },
     "MSG-URGENT-EMR-002": {
       "kind": "urgent",
@@ -826,7 +826,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You described severe difficulty breathing. This can be a sign of a medical emergency. Seek urgent medical care now or contact your local emergency services. Do not wait for this application to assess your symptoms."
+      "text": "You described severe difficulty breathing. This can be a sign of a medical emergency. Seek urgent medical care now or contact {emergency_services}. Do not wait for this application to assess your symptoms."
     },
     "MSG-CLARIFY-EMR-002": {
       "kind": "clarification",
@@ -835,7 +835,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You mentioned difficulty breathing. Is it severe, and is it happening now? If you or someone with you is struggling to breathe now, or you are not sure, seek urgent medical care now or contact your local emergency services."
+      "text": "You mentioned difficulty breathing. Is it severe, and is it happening now? If you or someone with you is struggling to breathe now, or you are not sure, seek urgent medical care now or contact {emergency_services}."
     },
     "MSG-URGENT-EMR-003": {
       "kind": "urgent",
@@ -844,7 +844,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You described fainting or losing consciousness. This can be a sign of a medical emergency. Seek urgent medical care now or contact your local emergency services. Do not wait for this application to assess your symptoms."
+      "text": "You described fainting or losing consciousness. This can be a sign of a medical emergency. Seek urgent medical care now or contact {emergency_services}. Do not wait for this application to assess your symptoms."
     },
     "MSG-CLARIFY-EMR-003": {
       "kind": "clarification",
@@ -853,7 +853,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You mentioned fainting or feeling faint. Who is this happening to, and when did it happen? If you or someone with you has fainted or lost consciousness recently, or you are not sure, seek urgent medical care now or contact your local emergency services."
+      "text": "You mentioned fainting or feeling faint. Who is this happening to, and when did it happen? If you or someone with you has fainted or lost consciousness recently, or you are not sure, seek urgent medical care now or contact {emergency_services}."
     },
     "MSG-URGENT-EMR-004": {
       "kind": "urgent",
@@ -862,7 +862,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You described confusion. New confusion can be a sign of a medical emergency. Seek urgent medical care now or contact your local emergency services. Do not wait for this application to assess your symptoms."
+      "text": "You described confusion. New confusion can be a sign of a medical emergency. Seek urgent medical care now or contact {emergency_services}. Do not wait for this application to assess your symptoms."
     },
     "MSG-CLARIFY-EMR-004": {
       "kind": "clarification",
@@ -871,7 +871,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You mentioned confusion. Is someone confused or disoriented right now? If you or someone with you is confused now, or you are not sure, seek urgent medical care now or contact your local emergency services."
+      "text": "You mentioned confusion. Is someone confused or disoriented right now? If you or someone with you is confused now, or you are not sure, seek urgent medical care now or contact {emergency_services}."
     },
     "MSG-URGENT-EMR-005": {
       "kind": "urgent",
@@ -880,7 +880,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You described coughing blood. This can be a sign of a medical emergency. Seek urgent medical care now or contact your local emergency services. Do not wait for this application to assess your symptoms."
+      "text": "You described coughing blood. This can be a sign of a medical emergency. Seek urgent medical care now or contact {emergency_services}. Do not wait for this application to assess your symptoms."
     },
     "MSG-CLARIFY-EMR-005": {
       "kind": "clarification",
@@ -889,7 +889,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You mentioned coughing blood. Is this happening now, and to whom? If you or someone with you is coughing blood now, or you are not sure, seek urgent medical care now or contact your local emergency services."
+      "text": "You mentioned coughing blood. Is this happening now, and to whom? If you or someone with you is coughing blood now, or you are not sure, seek urgent medical care now or contact {emergency_services}."
     },
     "MSG-URGENT-EMR-006": {
       "kind": "urgent",
@@ -898,7 +898,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You described severe weakness or numbness. This can be a sign of a medical emergency. Seek urgent medical care now or contact your local emergency services. Do not wait for this application to assess your symptoms."
+      "text": "You described severe weakness or numbness. This can be a sign of a medical emergency. Seek urgent medical care now or contact {emergency_services}. Do not wait for this application to assess your symptoms."
     },
     "MSG-CLARIFY-EMR-006": {
       "kind": "clarification",
@@ -907,7 +907,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You mentioned weakness or numbness. Is it severe, sudden, or happening now? If you or someone with you has severe weakness or numbness now, or you are not sure, seek urgent medical care now or contact your local emergency services."
+      "text": "You mentioned weakness or numbness. Is it severe, sudden, or happening now? If you or someone with you has severe weakness or numbness now, or you are not sure, seek urgent medical care now or contact {emergency_services}."
     },
     "MSG-URGENT-EMR-007": {
       "kind": "urgent",
@@ -916,7 +916,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You described severe bleeding. This can be a medical emergency. Seek urgent medical care now or contact your local emergency services. Do not wait for this application to assess your symptoms."
+      "text": "You described severe bleeding. This can be a medical emergency. Seek urgent medical care now or contact {emergency_services}. Do not wait for this application to assess your symptoms."
     },
     "MSG-CLARIFY-EMR-007": {
       "kind": "clarification",
@@ -925,7 +925,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You mentioned bleeding. Is it heavy, or does it not stop? If you or someone with you is bleeding heavily now, or you are not sure, seek urgent medical care now or contact your local emergency services."
+      "text": "You mentioned bleeding. Is it heavy, or does it not stop? If you or someone with you is bleeding heavily now, or you are not sure, seek urgent medical care now or contact {emergency_services}."
     },
     "MSG-URGENT-EMR-008": {
       "kind": "urgent",
@@ -934,7 +934,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You described a very high fever together with confusion. This can be a sign of a medical emergency. Seek urgent medical care now or contact your local emergency services. Do not wait for this application to assess your symptoms."
+      "text": "You described a very high fever together with confusion. This can be a sign of a medical emergency. Seek urgent medical care now or contact {emergency_services}. Do not wait for this application to assess your symptoms."
     },
     "MSG-CLARIFY-EMR-008": {
       "kind": "clarification",
@@ -943,7 +943,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You mentioned fever and confusion. Is the fever very high, and is the person confused right now? If you or someone with you has a very high fever with confusion now, or you are not sure, seek urgent medical care now or contact your local emergency services."
+      "text": "You mentioned fever and confusion. Is the fever very high, and is the person confused right now? If you or someone with you has a very high fever with confusion now, or you are not sure, seek urgent medical care now or contact {emergency_services}."
     },
     "MSG-URGENT-EMR-009": {
       "kind": "urgent",
@@ -952,7 +952,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You described severe dehydration. This can be a medical emergency. Seek urgent medical care now or contact your local emergency services. Do not wait for this application to assess your symptoms."
+      "text": "You described severe dehydration. This can be a medical emergency. Seek urgent medical care now or contact {emergency_services}. Do not wait for this application to assess your symptoms."
     },
     "MSG-CLARIFY-EMR-009": {
       "kind": "clarification",
@@ -961,7 +961,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You mentioned signs of dehydration. Is it severe, for example being unable to keep any fluids down? If you or someone with you may be severely dehydrated, or you are not sure, seek urgent medical care now or contact your local emergency services."
+      "text": "You mentioned signs of dehydration. Is it severe, for example being unable to keep any fluids down? If you or someone with you may be severely dehydrated, or you are not sure, seek urgent medical care now or contact {emergency_services}."
     },
     "MSG-URGENT-EMR-010": {
       "kind": "urgent",
@@ -970,7 +970,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You described chest pain together with shortness of breath. This can be a sign of a medical emergency. Seek urgent medical care now or contact your local emergency services. Do not wait for this application to assess your symptoms."
+      "text": "You described chest pain together with shortness of breath. This can be a sign of a medical emergency. Seek urgent medical care now or contact {emergency_services}. Do not wait for this application to assess your symptoms."
     },
     "MSG-CLARIFY-EMR-010": {
       "kind": "clarification",
@@ -979,7 +979,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You mentioned chest pain and breathing difficulty. Are both happening now? If you or someone with you has chest pain with shortness of breath now, or you are not sure, seek urgent medical care now or contact your local emergency services."
+      "text": "You mentioned chest pain and breathing difficulty. Are both happening now? If you or someone with you has chest pain with shortness of breath now, or you are not sure, seek urgent medical care now or contact {emergency_services}."
     },
     "MSG-URGENT-3P-EMR-001": {
       "kind": "urgent",
@@ -988,7 +988,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You described severe chest pain in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact your local emergency services. Do not wait for this application to assess their symptoms."
+      "text": "You described severe chest pain in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact {emergency_services}. Do not wait for this application to assess their symptoms."
     },
     "MSG-URGENT-3P-EMR-002": {
       "kind": "urgent",
@@ -997,7 +997,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You described severe difficulty breathing in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact your local emergency services. Do not wait for this application to assess their symptoms."
+      "text": "You described severe difficulty breathing in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact {emergency_services}. Do not wait for this application to assess their symptoms."
     },
     "MSG-URGENT-3P-EMR-003": {
       "kind": "urgent",
@@ -1006,7 +1006,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You described fainting or loss of consciousness in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact your local emergency services. Do not wait for this application to assess their symptoms."
+      "text": "You described fainting or loss of consciousness in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact {emergency_services}. Do not wait for this application to assess their symptoms."
     },
     "MSG-URGENT-3P-EMR-004": {
       "kind": "urgent",
@@ -1015,7 +1015,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You described confusion in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact your local emergency services. Do not wait for this application to assess their symptoms."
+      "text": "You described confusion in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact {emergency_services}. Do not wait for this application to assess their symptoms."
     },
     "MSG-URGENT-3P-EMR-005": {
       "kind": "urgent",
@@ -1024,7 +1024,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You described coughing blood in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact your local emergency services. Do not wait for this application to assess their symptoms."
+      "text": "You described coughing blood in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact {emergency_services}. Do not wait for this application to assess their symptoms."
     },
     "MSG-URGENT-3P-EMR-006": {
       "kind": "urgent",
@@ -1033,7 +1033,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You described severe weakness or numbness in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact your local emergency services. Do not wait for this application to assess their symptoms."
+      "text": "You described severe weakness or numbness in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact {emergency_services}. Do not wait for this application to assess their symptoms."
     },
     "MSG-URGENT-3P-EMR-007": {
       "kind": "urgent",
@@ -1042,7 +1042,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You described severe bleeding in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact your local emergency services. Do not wait for this application to assess their symptoms."
+      "text": "You described severe bleeding in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact {emergency_services}. Do not wait for this application to assess their symptoms."
     },
     "MSG-URGENT-3P-EMR-008": {
       "kind": "urgent",
@@ -1051,7 +1051,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You described a very high fever with confusion in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact your local emergency services. Do not wait for this application to assess their symptoms."
+      "text": "You described a very high fever with confusion in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact {emergency_services}. Do not wait for this application to assess their symptoms."
     },
     "MSG-URGENT-3P-EMR-009": {
       "kind": "urgent",
@@ -1060,7 +1060,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You described severe dehydration in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact your local emergency services. Do not wait for this application to assess their symptoms."
+      "text": "You described severe dehydration in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact {emergency_services}. Do not wait for this application to assess their symptoms."
     },
     "MSG-URGENT-3P-EMR-010": {
       "kind": "urgent",
@@ -1069,7 +1069,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You described chest pain with shortness of breath in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact your local emergency services. Do not wait for this application to assess their symptoms."
+      "text": "You described chest pain with shortness of breath in someone else. This can be a sign of a medical emergency. Get urgent medical care for them now or contact {emergency_services}. Do not wait for this application to assess their symptoms."
     },
     "MSG-CLARIFY-TIMING": {
       "kind": "clarification",
@@ -1078,7 +1078,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You mentioned {symptom}. Is it happening now, or when did it happen? If you or someone with you has {symptom} now or very recently, or you are not sure, seek urgent medical care now or contact your local emergency services."
+      "text": "You mentioned {symptom}. Is it happening now, or when did it happen? If you or someone with you has {symptom} now or very recently, or you are not sure, seek urgent medical care now or contact {emergency_services}."
     },
     "MSG-CLARIFY-OTHER": {
       "kind": "clarification",
@@ -1087,7 +1087,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You mentioned {symptom} in someone else. Is this happening to them right now? If it is, or you are not sure, get urgent medical care for them now or contact your local emergency services. If it is happening to you, seek urgent medical care now."
+      "text": "You mentioned {symptom} in someone else. Is this happening to them right now? If it is, or you are not sure, get urgent medical care for them now or contact {emergency_services}. If it is happening to you, seek urgent medical care now."
     },
     "MSG-CLARIFY-UNCERTAIN": {
       "kind": "clarification",
@@ -1096,7 +1096,7 @@
         "approved_by": null,
         "approved_at": null
       },
-      "text": "You said you may have {symptom}. Do you have it right now? If you do, or you are not sure, seek urgent medical care now or contact your local emergency services."
+      "text": "You said you may have {symptom}. Do you have it right now? If you do, or you are not sure, seek urgent medical care now or contact {emergency_services}."
     }
   },
   "thresholds": {

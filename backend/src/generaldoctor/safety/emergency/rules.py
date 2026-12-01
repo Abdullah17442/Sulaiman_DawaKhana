@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
 
+from .contacts import SERVICES_PLACEHOLDER
 from .phrases import PhraseSet, PhraseSyntaxError, compile_phrase
 from .text import fold
 
@@ -48,6 +49,8 @@ THRESHOLD_OPS = frozenset({">=", ">", "<=", "<"})
 CLARIFICATION_REASONS: tuple[str, ...] = (
     "timing_unclear", "other_person", "uncertain_wording", "near_symptom", "severity_unknown")
 SYMPTOM_PLACEHOLDER = "{symptom}"
+_ALLOWED_PLACEHOLDERS = frozenset({SYMPTOM_PLACEHOLDER, SERVICES_PLACEHOLDER})
+_PLACEHOLDER_RE = re.compile(r"\{[^{}]*\}")
 QUANTITY_KINDS = frozenset({"temperature"})
 # ER-04: how a rule treats mentions about another person.
 THIRD_PERSON_POLICIES = frozenset({"match_if_current", "clarify", "ignore"})
@@ -429,7 +432,11 @@ def _parse_messages(raw: dict) -> dict[str, Message]:
         kind = mr.get("kind")
         if kind not in MESSAGE_KINDS:
             raise _invalid(f"{where}.kind must be one of {sorted(MESSAGE_KINDS)}")
-        messages[mid] = Message(mid, kind, _str(mr.get("text"), f"{where}.text").strip(),
+        text = _str(mr.get("text"), f"{where}.text").strip()
+        unknown = set(_PLACEHOLDER_RE.findall(text)) - _ALLOWED_PLACEHOLDERS
+        if unknown or _PLACEHOLDER_RE.sub("", text).count("{") or _PLACEHOLDER_RE.sub("", text).count("}"):
+            raise _invalid(f"{where}.text has unknown or malformed placeholders: {sorted(unknown)}")
+        messages[mid] = Message(mid, kind, text,
                                 _approval(mr.get("clinical_approval"), f"{where}.clinical_approval"))
     return messages
 

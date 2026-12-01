@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Callable, Sequence
 
 from .audit import AuditSink, build_audit_record
+from .contacts import DEFAULT_CONTACTS_PATH, GENERIC_SERVICES_TEXT, ContactDirectory, load_contacts
 from .matcher import RawTextMatcher
 from .messages import GENERIC_URGENT_MESSAGE, MessageResolutionError, resolve_messages
 from .models import (
@@ -70,12 +71,14 @@ class EmergencySafetyEngine:
         matcher_factory: Callable[[RuleSet], Any] = RawTextMatcher,
         timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
         audit_sink: AuditSink | None = None,
+        contacts_path: Path | str | None = DEFAULT_CONTACTS_PATH,
         clock: Callable[[], datetime] | None = None,
     ):
         self._loader = ruleset_loader or (lambda: load_ruleset(rules_path))
         self._matcher_factory = matcher_factory
         self._timeout = timeout_seconds
         self._audit_sink = audit_sink
+        self._contacts = _load_contacts_safely(contacts_path)
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._lock = threading.Lock()
         self._ruleset: RuleSet | None = None
@@ -142,8 +145,10 @@ class EmergencySafetyEngine:
 
     # -------------------------------------------------------------- evaluation
 
-    def evaluate(self, inputs: Any, *, case_id: str | None = None) -> EmergencyEvaluation:
-        box: dict[str, Any] = {}
+    def evaluate(self, inputs: Any, *, case_id: str | None = None,
+                 country: str | None = None) -> EmergencyEvaluation:
+        """`country` (ISO alpha-2, from user settings) only selects verified emergency numbers."""
+        box: dict[str, Any] = {"country": country}
         result = self._evaluate(inputs, case_id, box)
         return self._audit(result, box.get("items"))
 
@@ -170,7 +175,7 @@ class EmergencySafetyEngine:
             report = self._run_with_timeout(matcher, items)
             _check_consistent(report)
             try:
-                messages = resolve_messages(report, ruleset)
+                messages = resolve_messages(report, ruleset, self._services_text(box.get("country")))
             except MessageResolutionError as e:
                 raise _EvaluationFailure("message_resolution_failed", str(e)) from None
             if report.status is not EvaluationStatus.NO_MATCH and not messages:
@@ -225,6 +230,12 @@ class EmergencySafetyEngine:
         return unavailable_evaluation(reason, detail, case_id=case_id, evaluation_id=evaluation_id,
                                       input_sources=sources, ruleset=ruleset, evaluated_at=self._now())
 
+    def _services_text(self, country: str | None) -> str:
+        try:
+            return self._contacts.services_text(country, self._clock().date())
+        except Exception:
+            return GENERIC_SERVICES_TEXT
+
     def _now(self) -> str:
         try:
             return self._clock().isoformat()
@@ -253,6 +264,17 @@ def unavailable_evaluation(reason: str, detail: str, *, case_id: str | None = No
         failure_detail=detail,
         case_id=case_id,
     )
+
+
+def _load_contacts_safely(path: Path | str | None) -> ContactDirectory:
+    """Contacts only add verified numbers; a problem here must never affect detection."""
+    if path is None:
+        return ContactDirectory.empty()
+    try:
+        return load_contacts(path)
+    except Exception:
+        _log.warning("emergency contacts unavailable (%s); using generic wording", path, exc_info=True)
+        return ContactDirectory.empty()
 
 
 def _validate_inputs(inputs: Any) -> list[SafetyInput]:

@@ -31,7 +31,9 @@ def test_matched_rules_resolve_to_their_urgent_messages_in_priority_order(evalua
     assert messages[0].message_id == "MSG-URGENT-EMR-001"
     assert all(m.kind == "urgent" for m in messages)
     assert "MSG-URGENT-EMR-005" in {m.message_id for m in messages}
-    assert messages[0].text == ruleset.messages["MSG-URGENT-EMR-001"].text
+    # ER-07: the {emergency_services} placeholder is filled (generic wording by default).
+    assert messages[0].text == ruleset.messages["MSG-URGENT-EMR-001"].text.replace(
+        "{emergency_services}", "your local emergency services")
     assert messages[0].rule_ids == ("EMR-001",)
 
 

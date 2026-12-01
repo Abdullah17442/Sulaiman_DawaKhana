@@ -51,6 +51,7 @@ class CaseSafetyContext:
 
     case_id: str
     inputs: list[SafetyInput] = field(default_factory=list)
+    country: str | None = None     # ISO alpha-2 from user settings; selects verified numbers (ER-07)
 
     def add(self, text: str, source: InputSource, input_id: str | None = None) -> None:
         self.inputs.append(SafetyInput(text, source, input_id))
@@ -84,7 +85,10 @@ class SafetyGate:
         try:
             if self._engine is None:
                 raise RuntimeError("no emergency engine configured")
-            evaluation = self._engine.evaluate(list(case.inputs), case_id=case.case_id)
+            kwargs = {"case_id": case.case_id}
+            if case.country is not None:
+                kwargs["country"] = case.country
+            evaluation = self._engine.evaluate(list(case.inputs), **kwargs)
             if not isinstance(evaluation, EmergencyEvaluation):
                 raise TypeError(f"engine returned {type(evaluation).__name__}")
         except Exception as e:
