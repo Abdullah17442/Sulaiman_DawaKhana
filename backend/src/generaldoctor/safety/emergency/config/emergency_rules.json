@@ -30,10 +30,10 @@
           "has|have|had stopped", "stopped", "is|are over", "none", "is|are no more"
         ],
         "bidirectional": [],
-        "terminators": ["i"]
+        "terminators": ["i", "and", "my"]
       },
       "historical": {
-        "forward": ["history of", "past history of", "used to have|get|be?", "previous|prior episodes|episode of"],
+        "forward": ["history of", "family history of", "past history of", "used to have|get|be?", "previous|prior episodes|episode of"],
         "backward": [],
         "bidirectional": [
           "<num> years|year|months|month ago", "years|months ago", "last year|month", "in the past",
@@ -64,12 +64,12 @@
       "other_experiencer": {
         "forward": [
           "my mother|mom|mum|father|dad|brother|sister|son|daughter|husband|wife|child|children|baby|kid|kids|friend|grandmother|grandfather|grandma|grandpa|grandparent|uncle|aunt|cousin|neighbor|neighbour|colleague|partner|boyfriend|girlfriend|parent|parents|relative|roommate|family",
-          "family history of", "he|she|they", "his|her|their", "someone|somebody",
+          "he|she|they", "his|her|their", "someone|somebody",
           "a friend|relative|colleague|neighbor|neighbour|child|baby"
         ],
         "backward": [],
         "bidirectional": [],
-        "terminators": ["i", "me", "myself"]
+        "terminators": ["i", "me", "myself", "my"]
       },
       "uncertainty": {
         "forward": [

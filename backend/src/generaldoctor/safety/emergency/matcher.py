@@ -12,6 +12,7 @@ Pipeline per input:
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Sequence
 
 from .models import (
@@ -30,9 +31,30 @@ from .text import Token, tokenize
 _NONE, _PARTIAL, _FULL = 0, 1, 2
 
 
+_PSEUDO = "pseudo"
+_FORWARD, _BACKWARD, _BOTH = "forward", "backward", "bidirectional"
+
+
+@dataclass(frozen=True)
+class _Cue:
+    """A context trigger found in a sentence, with the token range it governs."""
+
+    category: str
+    source: str
+    scope: frozenset[int]
+
+
 class RawTextMatcher:
     def __init__(self, ruleset: RuleSet):
         self.ruleset = ruleset
+        ctx = ruleset.context
+        entries: list[tuple[str, str]] = [(p.source, _PSEUDO) for p in ctx.pseudo_triggers.phrases]
+        for name, cat in ctx.categories.items():
+            for direction, ps in ((_FORWARD, cat.forward), (_BACKWARD, cat.backward),
+                                  (_BOTH, cat.bidirectional)):
+                entries.extend((p.source, f"{name}:{direction}") for p in ps.phrases)
+        # One combined set so that the longest cue wins ("not sure if" beats "not").
+        self._cues = PhraseSet(entries)
 
     # ------------------------------------------------------------------ public
 
@@ -62,31 +84,82 @@ class RawTextMatcher:
     def _mentions_in_sentence(self, item: SafetyInput, index: int,
                               sentence: list[Token]) -> list[Mention]:
         words = [t.norm for t in sentence]
+        found = [(concept, m) for concept in self.ruleset.concepts.values()
+                 for m in concept.mentions.find_all(words)]
+        concept_tokens = {i for _, m in found for i in range(m.start, m.end)}
+        cues = self._cues_in(words, concept_tokens)
         out = []
-        for concept in self.ruleset.concepts.values():
-            for m in concept.mentions.find_all(words):
-                assertion, modifiers = self._assertion(concept, words, m)
-                severity = self._severity(concept, words, m)
-                out.append(Mention(
-                    concept_id=concept.concept_id,
-                    tier=m.tag,
-                    assertion=assertion,
-                    severe=m.tag == TIER_SEVERE or severity is not None,
-                    matched_text=_quote(item.text, sentence, m.start, m.end),
-                    phrase=m.source,
-                    char_start=sentence[m.start].start,
-                    char_end=sentence[m.end - 1].end,
-                    input_index=index,
-                    source=item.source,
-                    severity_text=None if severity is None
-                    else _quote(item.text, sentence, severity.start, severity.end),
-                    modifiers=modifiers,
-                ))
+        for concept, m in found:
+            assertion, modifiers = self._assertion(concept, words, m, cues)
+            severity = self._severity(concept, words, m)
+            out.append(Mention(
+                concept_id=concept.concept_id,
+                tier=m.tag,
+                assertion=assertion,
+                severe=m.tag == TIER_SEVERE or severity is not None,
+                matched_text=_quote(item.text, sentence, m.start, m.end),
+                phrase=m.source,
+                char_start=sentence[m.start].start,
+                char_end=sentence[m.end - 1].end,
+                input_index=index,
+                source=item.source,
+                severity_text=None if severity is None
+                else _quote(item.text, sentence, severity.start, severity.end),
+                modifiers=modifiers,
+            ))
         return out
 
-    def _assertion(self, concept: Concept, words: list[str],
-                   m: PhraseMatch) -> tuple[Assertion, tuple[str, ...]]:
-        return Assertion.AFFIRMED, ()
+    def _cues_in(self, words: list[str], concept_tokens: set[int]) -> list[_Cue]:
+        ctx = self.ruleset.context
+        window = ctx.scope_window_tokens
+        general_stops = {i for t in ctx.terminators.find_all(words) for i in range(t.start, t.end)}
+        cues = []
+        for hit in self._cues.find_all(words):
+            if hit.tag == _PSEUDO:
+                continue
+            if any(i in concept_tokens for i in range(hit.start, hit.end)):
+                continue          # e.g. the "not" inside "can not breathe"
+            category, direction = hit.tag.split(":")
+            cat = ctx.categories[category]
+            stops = general_stops | {i for t in cat.terminators.find_all(words)
+                                     for i in range(t.start, t.end)}
+            scope: set[int] = set()
+            if direction in (_FORWARD, _BOTH):
+                for i in range(hit.end, min(len(words), hit.end + window)):
+                    if i in stops:
+                        break
+                    scope.add(i)
+            if direction in (_BACKWARD, _BOTH):
+                for i in range(hit.start - 1, max(-1, hit.start - 1 - window), -1):
+                    if i in stops:
+                        break
+                    scope.add(i)
+            cues.append(_Cue(category, hit.source, frozenset(scope)))
+        return cues
+
+    def _assertion(self, concept: Concept, words: list[str], m: PhraseMatch,
+                   cues: list[_Cue]) -> tuple[Assertion, tuple[str, ...]]:
+        for ex in concept.exclusions.find_all(words):
+            if ex.start < m.end and ex.end > m.start:
+                return Assertion.EXCLUDED, (f"exclusion:{ex.source}",)
+
+        applying = [c for c in cues if m.start in c.scope or (m.end - 1) in c.scope]
+        modifiers = tuple(f"{c.category}:{c.source}" for c in applying)
+        cats = {c.category for c in applying}
+        sentence_has_current = any(c.category == "current" for c in cues)
+
+        # Resolution order. Only explicit cues may downgrade; ambiguity -> UNCERTAIN.
+        if "negation" in cats:
+            return (Assertion.UNCERTAIN if "uncertainty" in cats else Assertion.NEGATED), modifiers
+        if "historical" in cats and "current" not in cats:
+            return (Assertion.UNCERTAIN if sentence_has_current else Assertion.HISTORICAL), modifiers
+        if "other_experiencer" in cats:
+            return Assertion.OTHER_EXPERIENCER, modifiers
+        if "recent_unclear" in cats and "current" not in cats:
+            return Assertion.UNCERTAIN, modifiers
+        if "uncertainty" in cats:
+            return Assertion.UNCERTAIN, modifiers
+        return Assertion.AFFIRMED, modifiers
 
     def _severity(self, concept: Concept, words: list[str], m: PhraseMatch) -> PhraseMatch | None:
         cfg = self.ruleset.context.severity
