@@ -29,3 +29,9 @@ jobs:
         run: python -m pip install --upgrade pip "pytest>=8"
       - name: Run test suite
         run: python -m pytest -q
+      - name: Gold scenario set report (fails on any missed emergency)
+        working-directory: backend/src
+        run: |
+          for f in ../tests/emergency/gold/*.jsonl; do
+            python -m generaldoctor.safety.emergency.validation "$f"
+          done
