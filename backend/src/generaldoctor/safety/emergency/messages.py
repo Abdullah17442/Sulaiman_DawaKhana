@@ -40,7 +40,11 @@ def resolve_messages(report: MatchReport, ruleset: RuleSet) -> tuple[ResolvedMes
 
     by_id: dict[str, list[str]] = {}
     for outcome in outcomes:                       # priority order preserved
-        by_id.setdefault(getattr(outcome, attr), []).append(outcome.rule_id)
+        message_id = getattr(outcome, attr)
+        if attr == "urgent_message_id" and outcome.experiencer == "other" \
+                and outcome.third_person_urgent_message_id:
+            message_id = outcome.third_person_urgent_message_id   # ER-04
+        by_id.setdefault(message_id, []).append(outcome.rule_id)
 
     resolved = []
     for message_id, rule_ids in by_id.items():

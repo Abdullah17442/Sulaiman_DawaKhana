@@ -114,8 +114,9 @@ def test_symptom_of_another_person_is_not_attributed_to_user(evaluate):
     assert assertions(report, "fainting") == [Assertion.OTHER_EXPERIENCER]
 
 
-def test_current_symptom_of_another_person_asks_for_clarification(evaluate):
-    assert evaluate("My mother is coughing blood").status is S.NEEDS_CLARIFICATION
+def test_current_symptom_of_another_person_matches_per_er_04(evaluate):
+    # Requirement changed by ER-04 (was: needs_clarification).
+    assert "EMR-005" in ids(evaluate("My mother is coughing blood").matched)
 
 
 def test_first_person_after_other_person_is_attributed_to_user(evaluate):

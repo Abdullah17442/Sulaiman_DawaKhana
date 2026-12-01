@@ -43,6 +43,8 @@ CONTEXT_CATEGORIES: tuple[str, ...] = (
     "uncertainty",
 )
 APPROVAL_STATUSES = frozenset({"draft", "approved", "retired"})
+# ER-04: how a rule treats mentions about another person.
+THIRD_PERSON_POLICIES = frozenset({"match_if_current", "clarify", "ignore"})
 MESSAGE_KINDS = frozenset({"urgent", "clarification"})
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 
@@ -88,6 +90,8 @@ class ContextLexicon:
     pseudo_triggers: PhraseSet
     categories: Mapping[str, ContextCategory]
     severity: SeverityConfig
+    past_event_words: frozenset[str] = frozenset()
+    past_event_window: int = 0
 
 
 # Tags used on a concept's combined PhraseSet.
@@ -123,6 +127,8 @@ class Rule:
     urgent_message_id: str
     clarification_message_id: str
     approval: Approval
+    third_person_policy: str = "clarify"
+    third_person_urgent_message_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -288,7 +294,10 @@ def _parse_context(c: dict) -> ContextLexicon:
         window_after=_int(sev.get("window_after"), "context.severity.window_after", 0),
         stop_words=frozenset(_phrases(sev.get("stop_words"), "context.severity.stop_words")),
     )
+    past = _obj(c.get("past_event", {"words": [], "window_before": 0}), "context.past_event")
     return ContextLexicon(
+        past_event_words=frozenset(fold(w) for w in _phrases(past.get("words"), "context.past_event.words")),
+        past_event_window=_int(past.get("window_before"), "context.past_event.window_before", 0),
         scope_window_tokens=_int(c.get("scope_window_tokens"), "context.scope_window_tokens", 1),
         terminators=PhraseSet(_phrases(c.get("terminators"), "context.terminators")),
         pseudo_triggers=PhraseSet(_phrases(c.get("pseudo_triggers", []), "context.pseudo_triggers")),
@@ -365,6 +374,14 @@ def _parse_rules(raw: Any, concepts: dict, messages: dict) -> list[Rule]:
             raise _invalid(f"{where}.urgent_message_id {urgent!r} is not an urgent message")
         if clarify not in messages or messages[clarify].kind != "clarification":
             raise _invalid(f"{where}.clarification_message_id {clarify!r} is not a clarification message")
+        policy = rr.get("third_person_policy", "clarify")
+        if policy not in THIRD_PERSON_POLICIES:
+            raise _invalid(f"{where}.third_person_policy must be one of {sorted(THIRD_PERSON_POLICIES)}")
+        third = rr.get("third_person_urgent_message_id")
+        if third is not None and (third not in messages or messages[third].kind != "urgent"):
+            raise _invalid(f"{where}.third_person_urgent_message_id {third!r} is not an urgent message")
+        if policy == "match_if_current" and third is None:
+            raise _invalid(f"{where}: match_if_current needs a third_person_urgent_message_id")
         rules.append(Rule(
             rule_id=rule_id,
             rule_version=_str(rr.get("rule_version"), f"{where}.rule_version"),
@@ -376,6 +393,8 @@ def _parse_rules(raw: Any, concepts: dict, messages: dict) -> list[Rule]:
             urgent_message_id=urgent,
             clarification_message_id=clarify,
             approval=_approval(rr.get("clinical_approval"), f"{where}.clinical_approval"),
+            third_person_policy=policy,
+            third_person_urgent_message_id=third,
         ))
     return rules
 

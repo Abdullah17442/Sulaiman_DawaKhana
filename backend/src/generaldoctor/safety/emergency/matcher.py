@@ -107,8 +107,22 @@ class RawTextMatcher:
                 severity_text=None if severity is None
                 else _quote(item.text, sentence, severity.start, severity.end),
                 modifiers=modifiers,
+                past_form=self._past_form(words, m),
             ))
         return out
+
+    def _past_form(self, words: list[str], m: PhraseMatch) -> bool:
+        """Is the mention reported with a past-event verb (in or just before it)?"""
+        ctx = self.ruleset.context
+        if any(w in ctx.past_event_words for w in words[m.start:m.end]):
+            return True
+        stops = ctx.severity.stop_words | _words(ctx.terminators)
+        for i in range(m.start - 1, max(-1, m.start - 1 - ctx.past_event_window), -1):
+            if words[i] in stops:
+                break
+            if words[i] in ctx.past_event_words:
+                return True
+        return False
 
     def _cues_in(self, words: list[str], concept_tokens: set[int]) -> list[_Cue]:
         ctx = self.ruleset.context
@@ -188,29 +202,38 @@ class RawTextMatcher:
     # ------------------------------------------------------------------ rules
 
     @staticmethod
-    def _level(mention: Mention, requires_severity: bool) -> int:
-        if mention.assertion is Assertion.AFFIRMED:
+    def _level(mention: Mention, requires_severity: bool, rule: Rule) -> int:
+        assertion = mention.assertion
+        if assertion is Assertion.OTHER_EXPERIENCER:
+            # ER-04: a current emergency in another person is treated like the
+            # user's own; a past-tense report without a current cue still asks.
+            if rule.third_person_policy == "ignore":
+                return _NONE
+            is_current = any(m.startswith("current:") for m in mention.modifiers)
+            if rule.third_person_policy == "clarify" or (mention.past_form and not is_current):
+                return _PARTIAL
+            assertion = Assertion.AFFIRMED
+        if assertion is Assertion.AFFIRMED:
             if mention.tier != TIER_CLARIFY and (mention.severe or not requires_severity):
                 return _FULL
             return _PARTIAL
-        if mention.assertion in (Assertion.UNCERTAIN, Assertion.OTHER_EXPERIENCER):
+        if assertion is Assertion.UNCERTAIN:
             return _PARTIAL
         return _NONE
 
     def _evaluate_rule(self, rule: Rule, mentions: list[Mention]) -> RuleOutcome | None:
-        levels, evidence = [], []
+        levels, evidence, decisive = [], [], []
         for comp in rule.components:
-            best = _NONE
-            for mention in mentions:
-                if mention.concept_id != comp.concept_id:
-                    continue
-                level = self._level(mention, comp.requires_severity)
-                if level > _NONE:
-                    evidence.append(mention)
-                best = max(best, level)
+            scored = [(self._level(m, comp.requires_severity, rule), m)
+                      for m in mentions if m.concept_id == comp.concept_id]
+            best = max((lvl for lvl, _ in scored), default=_NONE)
+            evidence.extend(m for lvl, m in scored if lvl > _NONE)
+            decisive.extend(m for lvl, m in scored if lvl == best > _NONE)
             levels.append(best)
         if min(levels) == _NONE:
             return None
+        others = [m.assertion is Assertion.OTHER_EXPERIENCER for m in decisive]
+        experiencer = "other" if all(others) else "mixed" if any(others) else "self"
         status = (EvaluationStatus.MATCHED if min(levels) == _FULL
                   else EvaluationStatus.NEEDS_CLARIFICATION)
         return RuleOutcome(
@@ -223,7 +246,13 @@ class RawTextMatcher:
             urgent_message_id=rule.urgent_message_id,
             clarification_message_id=rule.clarification_message_id,
             evidence=tuple(evidence),
+            experiencer=experiencer,
+            third_person_urgent_message_id=rule.third_person_urgent_message_id,
         )
+
+
+def _words(ps: PhraseSet) -> set[str]:
+    return {w for p in ps.phrases for slot in p.slots for w in slot.words}
 
 
 def _quote(text: str, sentence: list[Token], start: int, end: int) -> str:

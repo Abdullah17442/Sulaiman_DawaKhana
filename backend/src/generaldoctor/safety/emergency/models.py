@@ -56,6 +56,7 @@ class Mention:
     source: InputSource
     severity_text: str | None = None
     modifiers: tuple[str, ...] = ()   # e.g. ("negation:never",)
+    past_form: bool = False           # reported with a past-event verb ("fainted", "had")
 
 
 @dataclass(frozen=True)
@@ -69,6 +70,8 @@ class RuleOutcome:
     urgent_message_id: str
     clarification_message_id: str
     evidence: tuple[Mention, ...]
+    experiencer: str = "self"                       # self / other / mixed
+    third_person_urgent_message_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -172,6 +175,7 @@ def _outcome_dict(o: RuleOutcome) -> dict:
         "warningSign": o.warning_sign,
         "title": o.title,
         "result": o.status.value,
+        "experiencer": o.experiencer,
         "clinicalApprovalStatus": o.clinical_approval_status,
         "evidence": [_mention_dict(m) for m in o.evidence],
     }
