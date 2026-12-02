@@ -98,3 +98,19 @@ def test_model_not_emergency_leaves_rule_result_unchanged(engine, text, rule_sta
     decision = SafetyGate(engine, second_opinion=model).check(case_with(text), Checkpoint.FIRST_MESSAGE)
     assert decision.status is rule_status
     assert model.calls == 1
+
+
+# --- model failure: the rule result stands (product decision 2026-12-02) ----------------
+
+class FailingModel:
+    def assess(self, inputs):
+        raise ConnectionError("Gemini API unreachable")
+
+
+def test_model_error_leaves_rule_result_and_lets_guidance_proceed(engine):
+    step = Downstream()
+    outcome = SafetyGate(engine, second_opinion=FailingModel()).run_guarded(
+        case_with("Please explain my report"), Checkpoint.BEFORE_LLM, step)
+    assert outcome.decision.status is S.NO_MATCH
+    assert outcome.decision.proceed is True
+    assert step.calls == 1

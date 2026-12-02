@@ -119,7 +119,12 @@ class SafetyGate:
         """ER-15: the model may escalate the rule result, never lower it."""
         if self._second_opinion is None or evaluation.status not in _ESCALATABLE:
             return evaluation
-        assessment = self._second_opinion.assess(list(case.inputs))
+        try:
+            assessment = self._second_opinion.assess(list(case.inputs))
+        except Exception as e:
+            # The rule engine is the safety floor; a model outage never blocks guidance.
+            _log.warning("model second opinion failed: %s: %s", type(e).__name__, e)
+            return evaluation
         if assessment.verdict is ModelVerdict.EMERGENCY:
             return dataclasses.replace(evaluation, status=EvaluationStatus.MATCHED,
                                        message=GENERIC_URGENT_MESSAGE,
