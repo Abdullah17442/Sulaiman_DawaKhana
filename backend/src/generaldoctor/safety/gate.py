@@ -23,7 +23,7 @@ from enum import Enum
 from typing import Any, Callable, Generic, TypeVar
 
 from .emergency.engine import unavailable_evaluation
-from .emergency.messages import GENERIC_URGENT_MESSAGE
+from .emergency.messages import GENERIC_URGENT_MESSAGE, MODEL_CLARIFICATION_MESSAGE
 from .emergency.models import (
     EmergencyEvaluation,
     EvaluationStatus,
@@ -134,6 +134,10 @@ class SafetyGate:
             return dataclasses.replace(evaluation, status=EvaluationStatus.MATCHED,
                                        message=GENERIC_URGENT_MESSAGE,
                                        messages=(GENERIC_URGENT_MESSAGE,))
+        if assessment.verdict is ModelVerdict.POSSIBLE and evaluation.status is EvaluationStatus.NO_MATCH:
+            return dataclasses.replace(evaluation, status=EvaluationStatus.NEEDS_CLARIFICATION,
+                                       message=MODEL_CLARIFICATION_MESSAGE,
+                                       messages=(MODEL_CLARIFICATION_MESSAGE,))
         return evaluation
 
     def _ask_model(self, inputs: list[SafetyInput]) -> Any:

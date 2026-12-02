@@ -9,7 +9,7 @@ import time
 import pytest
 
 from generaldoctor.safety.emergency.engine import EmergencySafetyEngine
-from generaldoctor.safety.emergency.messages import GENERIC_URGENT_MESSAGE
+from generaldoctor.safety.emergency.messages import GENERIC_URGENT_MESSAGE, MODEL_CLARIFICATION_MESSAGE
 from generaldoctor.safety.emergency.models import (
     EvaluationStatus as S,
     InputSource,
@@ -71,6 +71,30 @@ def test_model_emergency_turns_rule_clarification_into_urgent_guidance(engine):
         case_with("I have chest pain"), Checkpoint.FIRST_MESSAGE)
     assert decision.status is S.MATCHED
     assert decision.user_message == GENERIC_URGENT_MESSAGE
+
+
+def test_model_possible_turns_rule_no_match_into_a_safe_clarification(engine):
+    model = FakeModel(ModelVerdict.POSSIBLE, None, ["my lips look a bit blue"])
+    step = Downstream()
+    outcome = SafetyGate(engine, second_opinion=model).run_guarded(
+        case_with("my lips look a bit blue"), Checkpoint.BEFORE_LLM, step)
+    assert outcome.decision.status is S.NEEDS_CLARIFICATION
+    assert outcome.decision.proceed is False
+    message = outcome.decision.user_message
+    assert message == MODEL_CLARIFICATION_MESSAGE
+    assert message.kind == "clarification"
+    assert "seek urgent medical care" in message.text
+    assert step.calls == 0
+
+
+def test_model_possible_keeps_the_rules_more_specific_clarification(engine):
+    model = FakeModel(ModelVerdict.POSSIBLE)
+    gate_without = SafetyGate(engine)
+    gate_with = SafetyGate(engine, second_opinion=model)
+    rule_only = gate_without.check(case_with("I have chest pain"), Checkpoint.FIRST_MESSAGE)
+    combined = gate_with.check(case_with("I have chest pain"), Checkpoint.FIRST_MESSAGE)
+    assert combined.status is S.NEEDS_CLARIFICATION
+    assert combined.user_message.message_id == rule_only.user_message.message_id
 
 
 # --- the model can never lower a rule result --------------------------------------

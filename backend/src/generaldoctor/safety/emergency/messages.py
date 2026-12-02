@@ -25,6 +25,18 @@ GENERIC_URGENT_MESSAGE = ResolvedMessage(
 )
 
 
+MODEL_CLARIFICATION_MESSAGE = ResolvedMessage(
+    message_id="MSG-MODEL-CLARIFY",
+    kind="clarification",
+    text=(
+        "Some of what you described could need urgent care. Is this happening now, and is it severe? "
+        "If you are not sure, seek urgent medical care now or contact your local emergency services."
+    ),
+    # Shown when the model second opinion says "possible" (ER-15). Not yet clinically approved.
+    clinical_approval_status="draft",
+)
+
+
 class MessageResolutionError(Exception):
     """A rule matched but its message cannot be produced."""
 
