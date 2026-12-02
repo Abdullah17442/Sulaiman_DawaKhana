@@ -7,6 +7,21 @@ and GDM-S15 (emergency checks ahead of explanations).
 calls Gemini or any LLM, RAG, OCR, disease models, external APIs or the
 network. `tests/emergency/test_independence.py` enforces this.
 
+**Optional model second opinion (ER-15).** `SafetyGate(engine, second_opinion=...)`
+can also ask a model (Gemini, via `generaldoctor.model_check.gemini`) after the
+rules return `no_match` or `needs_clarification`. The model can only escalate:
+`emergency` turns either result into `matched` with the generic urgent message,
+and `possible` turns `no_match` into a clarification (`MSG-MODEL-CLARIFY`).
+Rule matches never wait for the model. A model error, a timeout (4 s by default)
+or a malformed reply leaves the rule result unchanged. Each consultation is
+audited as a `model_second_opinion` record.
+
+```python
+from generaldoctor.model_check.gemini import GeminiSecondOpinion   # pip install .[llm]
+gate = SafetyGate(EmergencySafetyEngine(), second_opinion=GeminiSecondOpinion.from_env(),
+                  audit_sink=sink)
+```
+
 ## Flow
 
 ```

@@ -519,7 +519,7 @@ the engine must keep its current safe behaviour: ask a clarification question, n
 | ER-10 | **Built.** `all_of`, `any_n_of` and nested groups. | The CLIN combination list. No combinations are shipped. |
 | ER-11 | **Built.** Clarification reasons, reason-specific template messages, and the classification of every mention in the result. | CLIN approval of the 3 template messages. |
 | ER-14 | **Partly built.** GSS harness and metrics. CI fails on any false negative. 100 English seed items, engineering-labelled, 20% held out. | CLIN-reviewed items, Urdu and Roman Urdu groups, scale-up to 1,000 or more items, and clinician validation. |
-| ER-15 | In progress. | PROD approval to send patient text to Gemini (ER-08), CLIN approval of the model clarification message, and a live Gemini check with a real API key. |
+| ER-15 | **Built.** Optional `second_opinion` in the safety gate: escalate-only, 4 s timeout, strict reply schema, audited (quotes kept only on escalation). Gemini adapter in `generaldoctor/model_check` (`pip install .[llm]`, `GEMINI_API_KEY`). The rules-only release gate is unchanged. | PROD approval to send patient text to Gemini (ER-08), CLIN approval of the model clarification message, and a live Gemini check with a real API key. |
 | ER-03, 06, 08, 12, 13 | No engineering work possible until decisions are made. | See each requirement. |
 
 ## Proposed order of work

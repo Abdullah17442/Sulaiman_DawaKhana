@@ -64,6 +64,15 @@ Each concept's `phrases`, `severe_phrases`, `clarify_phrases` and `exclusion_phr
 * **Clarification templates.** These cover unclear timing, another person and uncertain wording. Each template names the symptom (`MSG-CLARIFY-TIMING`, `-OTHER`, `-UNCERTAIN`).
 * **Emergency contacts.** The Pakistan entries (Rescue 1122, Edhi 115) ship **unverified**, so they are not shown. Coverage varies by region.
 
+## F3. Model second opinion (ER-15, all need review)
+* Gemini is asked after the phrase rules whenever they do not match. It can only make the result **more** urgent.
+* A model `emergency` verdict shows the generic urgent message, even when no rule matched. Confirm this is acceptable.
+* A model `possible` verdict on a `no_match` shows a new draft message, `MSG-MODEL-CLARIFY`: "Some of what you described could need urgent care. Is this happening now, and is it severe? If you are not sure, seek urgent medical care now or contact your local emergency services."
+* The model's instruction lists the 10 PRD warning signs plus examples beyond them: stroke signs, severe allergic reaction, seizure, suicidal intent, poisoning, a seriously unwell infant. Please review this list (`generaldoctor/model_check/gemini.py`).
+* Product decision (2026-12-02): if the model fails or takes longer than 4 seconds, the rule result stands.
+* Every model-only escalation is audited with the quoted words. Please review these regularly; confirmed gaps should become new phrases.
+* Sending patient text to Google (Gemini) needs the ER-08 data policy first.
+
 ## G. Unclear and hypothetical symptoms
 * "might", "may", "maybe", "I think", "not sure if", "what if", "if", "worried about" and similar lead to **needs_clarification**, never to no_match.
 * "I think I am coughing blood" therefore asks rather than matching. Confirm this.
