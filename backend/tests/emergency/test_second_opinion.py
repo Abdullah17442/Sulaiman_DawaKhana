@@ -209,6 +209,19 @@ def test_each_model_consultation_is_audited(engine, model, status, evidence):
     assert isinstance(record["latencyMs"], int)
 
 
+class BrokenSink:
+    def record(self, record):
+        raise OSError("audit store down")
+
+
+def test_audit_failure_never_hides_a_model_escalation(engine):
+    model = FakeModel(ModelVerdict.EMERGENCY, "anaphylaxis", ["throat"])
+    decision = SafetyGate(engine, second_opinion=model, audit_sink=BrokenSink()).check(
+        case_with(UNKNOWN_EMERGENCY), Checkpoint.FIRST_MESSAGE)
+    assert decision.status is S.MATCHED
+    assert decision.user_message == GENERIC_URGENT_MESSAGE
+
+
 def test_result_has_no_second_opinion_when_no_model_is_configured(engine):
     decision = SafetyGate(engine).check(case_with("Please explain my report"), Checkpoint.FIRST_MESSAGE)
     assert decision.evaluation.to_dict()["secondOpinion"] is None

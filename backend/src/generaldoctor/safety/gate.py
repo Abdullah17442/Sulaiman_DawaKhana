@@ -138,7 +138,11 @@ class SafetyGate:
     def _audit_model(self, result: EmergencyEvaluation, latency_ms: int) -> None:
         if self._audit_sink is None:
             return
-        self._audit_sink.record(build_second_opinion_record(result, latency_ms))
+        try:
+            self._audit_sink.record(build_second_opinion_record(result, latency_ms))
+        except Exception:
+            # Never let an audit failure hide or change urgent guidance.
+            _log.exception("model second opinion audit failed for %s", result.evaluation_id)
 
     def _combine(self, case: CaseSafetyContext, evaluation: EmergencyEvaluation) -> EmergencyEvaluation:
         try:
