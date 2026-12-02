@@ -53,6 +53,7 @@ the engine must keep its current safe behaviour: ask a clarification question, n
 | ER-12 | Uncertainty handling | CLIN | Yes | Done in engine. Needs sign-off |
 | ER-13 | Age and vulnerable populations | CLIN + PROD | Yes | Yes. Age extraction and age-scoped rules |
 | ER-14 | Testing and validation programme | ENG + CLIN | Yes | Yes. GSS harness and metrics in CI |
+| ER-15 | Model second opinion (escalate-only) | PROD + CLIN + ENG | Yes | Yes. Gate hook and Gemini adapter |
 
 ---
 
@@ -457,6 +458,54 @@ the engine must keep its current safe behaviour: ask a clarification question, n
 
 ---
 
+## ER-15: Model second opinion (escalate-only)
+
+**Current behaviour**
+* Only the phrase rules decide. A message that describes an emergency in words the rules do not know
+  returns `no_match`, and normal guidance continues.
+
+**Requirement**
+1. After the rule engine runs, the safety gate may ask a language model (Gemini) for a second opinion.
+   The model answers `emergency`, `possible` or `not_emergency`, names the warning sign it saw (if any) and
+   quotes the words that support it.
+2. **The model can only escalate.** The combined result is the more urgent of the two:
+
+   | Rule result | Model verdict | Combined result |
+   |---|---|---|
+   | `matched` | not asked | `matched` (rule message, shown without waiting for the model) |
+   | `engine_unavailable` | not asked | `engine_unavailable` (generic urgent message) |
+   | `needs_clarification` | `emergency` | `matched` |
+   | `no_match` | `emergency` | `matched` |
+   | `no_match` | `possible` | `needs_clarification` |
+   | any | `not_emergency` | unchanged |
+
+3. A result escalated by the model shows the generic urgent message (or a draft model clarification message
+   for `possible`). The model never writes the text shown to the user.
+4. **Product decision (2026-12-02):** if the model fails, times out (default 4 s) or returns output that does not
+   match the expected schema, the rule result stands and guidance may proceed. The rule engine stays the
+   safety floor; the app must not depend on the model being available.
+5. The rule engine stays independent: the safety package imports no model client. The model is supplied to
+   the gate from outside the package.
+6. Every model consultation is audited: verdict, warning sign, model ID, latency and outcome. Quoted user text
+   is stored only when the model escalated.
+7. Text typed by the user is passed to the model as data, never as instructions. Because the model can only
+   escalate, a message that tries to talk the model out of an emergency cannot lower the rule result.
+8. Each model-only escalation is reviewed by CLIN. Confirmed gaps become new phrases and GSS items.
+
+**Acceptance criteria**
+* AC-15.1: With a fake model returning `emergency`, a `no_match` and a `needs_clarification` rule result both
+  become `matched` with the generic urgent message, and downstream steps are not called.
+* AC-15.2: With a fake model returning `not_emergency`, no rule result changes. A `matched` rule result never
+  calls the model.
+* AC-15.3: With the model raising, timing out or returning malformed output, the rule result is returned unchanged
+  and its status is recorded as `unavailable`.
+* AC-15.4: The independence tests still pass: the safety package imports no model client and works with networking disabled.
+* AC-15.5: The ER-14 release gate (0 false negatives) is evaluated with the rules alone, never relying on the model.
+* AC-15.6 (sign-off): PROD approves sending patient text to the model provider under the ER-08 policy. CLIN approves
+  the model clarification message and reviews model-only escalations before release.
+
+---
+
 ## Implementation status (engineering foundations)
 
 | ID | Engineering status | Still needs |
@@ -470,6 +519,7 @@ the engine must keep its current safe behaviour: ask a clarification question, n
 | ER-10 | **Built.** `all_of`, `any_n_of` and nested groups. | The CLIN combination list. No combinations are shipped. |
 | ER-11 | **Built.** Clarification reasons, reason-specific template messages, and the classification of every mention in the result. | CLIN approval of the 3 template messages. |
 | ER-14 | **Partly built.** GSS harness and metrics. CI fails on any false negative. 100 English seed items, engineering-labelled, 20% held out. | CLIN-reviewed items, Urdu and Roman Urdu groups, scale-up to 1,000 or more items, and clinician validation. |
+| ER-15 | In progress. | PROD approval to send patient text to Gemini (ER-08), CLIN approval of the model clarification message, and a live Gemini check with a real API key. |
 | ER-03, 06, 08, 12, 13 | No engineering work possible until decisions are made. | See each requirement. |
 
 ## Proposed order of work
