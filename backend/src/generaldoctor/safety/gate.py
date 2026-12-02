@@ -28,6 +28,7 @@ from .emergency.models import (
     EmergencyEvaluation,
     EvaluationStatus,
     InputSource,
+    ModelAssessment,
     ModelVerdict,
     ResolvedMessage,
     SafetyInput,
@@ -151,7 +152,10 @@ class SafetyGate:
             raise TimeoutError(f"model second opinion exceeded {self._second_opinion_timeout}s")
         if "error" in box:
             raise box["error"]
-        return box["assessment"]
+        assessment = box.get("assessment")
+        if not isinstance(assessment, ModelAssessment) or not isinstance(assessment.verdict, ModelVerdict):
+            raise TypeError(f"model returned {type(assessment).__name__}, not a valid ModelAssessment")
+        return assessment
 
     def can_retry(self) -> bool:
         """The user may retry only once the engine is operational again."""

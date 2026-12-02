@@ -137,3 +137,22 @@ def test_model_timeout_returns_rule_result_without_waiting_for_the_model(engine)
     model.release.set()
     assert decision.status is S.NO_MATCH
     assert elapsed < 2.0
+
+
+class MalformedModel:
+    def __init__(self, value):
+        self.value = value
+
+    def assess(self, inputs):
+        return self.value
+
+
+@pytest.mark.parametrize("value", [
+    None,
+    {"verdict": "emergency"},
+    ModelAssessment("emergency", None, (), "m"),      # a plain string, not a ModelVerdict
+])
+def test_malformed_model_output_leaves_rule_result(engine, value):
+    decision = SafetyGate(engine, second_opinion=MalformedModel(value)).check(
+        case_with("Please explain my report"), Checkpoint.FIRST_MESSAGE)
+    assert decision.status is S.NO_MATCH
