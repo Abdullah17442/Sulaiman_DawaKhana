@@ -58,9 +58,12 @@ class GeminiSecondOpinion:
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "GeminiSecondOpinion":
         """Build from GEMINI_API_KEY and GENERALDOCTOR_GEMINI_MODEL. Needs `pip install .[llm]`."""
         env = os.environ if environ is None else environ
+        key = (env.get("GEMINI_API_KEY") or "").strip()
+        if not key:
+            raise RuntimeError("GEMINI_API_KEY is not set; the model second opinion cannot start")
         from google import genai   # imported here so nothing else needs google-genai installed
 
-        return cls(genai.Client(api_key=env.get("GEMINI_API_KEY")),
+        return cls(genai.Client(api_key=key),
                    model=env.get("GENERALDOCTOR_GEMINI_MODEL", DEFAULT_MODEL))
 
     def assess(self, inputs: Sequence[SafetyInput]) -> ModelAssessment:

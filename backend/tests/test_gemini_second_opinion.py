@@ -94,3 +94,10 @@ def test_from_env_builds_a_client_with_the_configured_key_and_model(fake_genai):
                                             "GENERALDOCTOR_GEMINI_MODEL": "gemini-x"})
     assert fake_genai == ["k-123"]
     assert checker.assess(INPUTS).model_id == "gemini-x"
+
+
+@pytest.mark.parametrize("env", [{}, {"GEMINI_API_KEY": "  "}])
+def test_from_env_refuses_to_start_without_an_api_key(fake_genai, env):
+    with pytest.raises(RuntimeError, match="GEMINI_API_KEY"):
+        GeminiSecondOpinion.from_env(env)
+    assert fake_genai == []
