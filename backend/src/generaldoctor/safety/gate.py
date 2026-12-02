@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import threading
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Generic, TypeVar
@@ -38,6 +39,7 @@ T = TypeVar("T")
 # Rule results a model second opinion may raise (ER-15). MATCHED and
 # ENGINE_UNAVAILABLE are already as urgent as possible.
 _ESCALATABLE = (EvaluationStatus.NO_MATCH, EvaluationStatus.NEEDS_CLARIFICATION)
+DEFAULT_SECOND_OPINION_TIMEOUT = 4.0
 
 
 class Checkpoint(str, Enum):
@@ -85,9 +87,11 @@ class GuardedOutcome(Generic[T]):
 
 
 class SafetyGate:
-    def __init__(self, engine: Any, *, second_opinion: Any = None):
+    def __init__(self, engine: Any, *, second_opinion: Any = None,
+                 second_opinion_timeout: float = DEFAULT_SECOND_OPINION_TIMEOUT):
         self._engine = engine
         self._second_opinion = second_opinion
+        self._second_opinion_timeout = second_opinion_timeout
 
     def check(self, case: CaseSafetyContext, checkpoint: Checkpoint) -> GateDecision:
         try:
@@ -120,7 +124,7 @@ class SafetyGate:
         if self._second_opinion is None or evaluation.status not in _ESCALATABLE:
             return evaluation
         try:
-            assessment = self._second_opinion.assess(list(case.inputs))
+            assessment = self._ask_model(list(case.inputs))
         except Exception as e:
             # The rule engine is the safety floor; a model outage never blocks guidance.
             _log.warning("model second opinion failed: %s: %s", type(e).__name__, e)
@@ -130,6 +134,24 @@ class SafetyGate:
                                        message=GENERIC_URGENT_MESSAGE,
                                        messages=(GENERIC_URGENT_MESSAGE,))
         return evaluation
+
+    def _ask_model(self, inputs: list[SafetyInput]) -> Any:
+        box: dict[str, Any] = {}
+
+        def run() -> None:
+            try:
+                box["assessment"] = self._second_opinion.assess(inputs)
+            except BaseException as e:  # noqa: BLE001 - reported to the caller thread
+                box["error"] = e
+
+        worker = threading.Thread(target=run, name="model-second-opinion", daemon=True)
+        worker.start()
+        worker.join(self._second_opinion_timeout)
+        if worker.is_alive():
+            raise TimeoutError(f"model second opinion exceeded {self._second_opinion_timeout}s")
+        if "error" in box:
+            raise box["error"]
+        return box["assessment"]
 
     def can_retry(self) -> bool:
         """The user may retry only once the engine is operational again."""

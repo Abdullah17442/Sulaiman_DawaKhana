@@ -3,6 +3,9 @@
 The model is a fake: the gate must never need a real client.
 """
 
+import threading
+import time
+
 import pytest
 
 from generaldoctor.safety.emergency.engine import EmergencySafetyEngine
@@ -114,3 +117,23 @@ def test_model_error_leaves_rule_result_and_lets_guidance_proceed(engine):
     assert outcome.decision.status is S.NO_MATCH
     assert outcome.decision.proceed is True
     assert step.calls == 1
+
+
+class HangingModel:
+    def __init__(self):
+        self.release = threading.Event()
+
+    def assess(self, inputs):
+        self.release.wait(10)
+        return ModelAssessment(ModelVerdict.EMERGENCY, None, (), "slow-model")
+
+
+def test_model_timeout_returns_rule_result_without_waiting_for_the_model(engine):
+    model = HangingModel()
+    gate = SafetyGate(engine, second_opinion=model, second_opinion_timeout=0.2)
+    started = time.monotonic()
+    decision = gate.check(case_with("Please explain my report"), Checkpoint.FIRST_MESSAGE)
+    elapsed = time.monotonic() - started
+    model.release.set()
+    assert decision.status is S.NO_MATCH
+    assert elapsed < 2.0
