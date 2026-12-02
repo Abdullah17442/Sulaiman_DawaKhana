@@ -7,8 +7,14 @@ signs spread across several messages or report details are caught.
 
 Downstream work (medical search, Gemini, disease models, final
 explanations, any guidance) runs only after a successful NO_MATCH. On an
-emergency, a clarification, or any engine failure it is not called at all -
-in particular, Gemini is never used as a substitute emergency evaluator.
+emergency, a clarification, or any engine failure it is not called at all.
+
+Model second opinion (ER-15): optionally, after the rules return no_match or
+needs_clarification, the gate asks a `SecondOpinion` (e.g. Gemini, supplied
+from outside this package). It can only escalate the result, never lower it.
+A rule match or engine failure never waits for the model, and a model
+failure, timeout or malformed answer leaves the rule result unchanged: the
+rule engine stays the safety floor and never depends on the model.
 
 This module imports nothing outside the safety package.
 """
@@ -21,7 +27,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Callable, Generic, TypeVar
+from typing import Any, Callable, Generic, Protocol, Sequence, TypeVar
 
 from .emergency.audit import AuditSink, build_second_opinion_record
 from .emergency.engine import unavailable_evaluation
@@ -43,6 +49,12 @@ T = TypeVar("T")
 # ENGINE_UNAVAILABLE are already as urgent as possible.
 _ESCALATABLE = (EvaluationStatus.NO_MATCH, EvaluationStatus.NEEDS_CLARIFICATION)
 DEFAULT_SECOND_OPINION_TIMEOUT = 4.0
+
+
+class SecondOpinion(Protocol):
+    """A model that judges whether the case may be an emergency (ER-15)."""
+
+    def assess(self, inputs: Sequence[SafetyInput]) -> ModelAssessment: ...
 
 
 class Checkpoint(str, Enum):
@@ -90,7 +102,7 @@ class GuardedOutcome(Generic[T]):
 
 
 class SafetyGate:
-    def __init__(self, engine: Any, *, second_opinion: Any = None,
+    def __init__(self, engine: Any, *, second_opinion: SecondOpinion | None = None,
                  second_opinion_timeout: float = DEFAULT_SECOND_OPINION_TIMEOUT,
                  audit_sink: AuditSink | None = None):
         self._engine = engine
@@ -164,7 +176,7 @@ class SafetyGate:
                                        second_opinion_status="escalated", **recorded)
         return dataclasses.replace(evaluation, second_opinion_status="unchanged", **recorded)
 
-    def _ask_model(self, inputs: list[SafetyInput]) -> Any:
+    def _ask_model(self, inputs: list[SafetyInput]) -> ModelAssessment:
         box: dict[str, Any] = {}
 
         def run() -> None:
