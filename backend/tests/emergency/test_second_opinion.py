@@ -68,3 +68,33 @@ def test_model_emergency_turns_rule_clarification_into_urgent_guidance(engine):
         case_with("I have chest pain"), Checkpoint.FIRST_MESSAGE)
     assert decision.status is S.MATCHED
     assert decision.user_message == GENERIC_URGENT_MESSAGE
+
+
+# --- the model can never lower a rule result --------------------------------------
+
+def test_rule_match_is_shown_without_asking_the_model(engine):
+    model = FakeModel(ModelVerdict.NOT_EMERGENCY)
+    decision = SafetyGate(engine, second_opinion=model).check(
+        case_with("I am coughing blood"), Checkpoint.FIRST_MESSAGE)
+    assert decision.status is S.MATCHED
+    assert decision.user_message.message_id == "MSG-URGENT-EMR-005"
+    assert model.calls == 0
+
+
+def test_engine_failure_is_not_overridden_by_the_model(tmp_path):
+    model = FakeModel(ModelVerdict.NOT_EMERGENCY)
+    gate = SafetyGate(EmergencySafetyEngine(tmp_path / "missing.json"), second_opinion=model)
+    decision = gate.check(case_with("hello"), Checkpoint.FIRST_MESSAGE)
+    assert decision.status is S.ENGINE_UNAVAILABLE
+    assert model.calls == 0
+
+
+@pytest.mark.parametrize("text, rule_status", [
+    ("Please explain my report", S.NO_MATCH),
+    ("I have chest pain", S.NEEDS_CLARIFICATION),
+])
+def test_model_not_emergency_leaves_rule_result_unchanged(engine, text, rule_status):
+    model = FakeModel(ModelVerdict.NOT_EMERGENCY)
+    decision = SafetyGate(engine, second_opinion=model).check(case_with(text), Checkpoint.FIRST_MESSAGE)
+    assert decision.status is rule_status
+    assert model.calls == 1
