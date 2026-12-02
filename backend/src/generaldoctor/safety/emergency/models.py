@@ -118,6 +118,22 @@ class MatchReport:
     mentions: tuple[Mention, ...] = field(default=())
 
 
+class ModelVerdict(str, Enum):
+    """A language model's second opinion (ER-15). It can only escalate."""
+
+    EMERGENCY = "emergency"
+    POSSIBLE = "possible"
+    NOT_EMERGENCY = "not_emergency"
+
+
+@dataclass(frozen=True)
+class ModelAssessment:
+    verdict: ModelVerdict
+    warning_sign: str | None
+    evidence: tuple[str, ...]        # words quoted from the user's text
+    model_id: str
+
+
 @dataclass(frozen=True)
 class EmergencyEvaluation:
     """The engine's answer. ENGINE_UNAVAILABLE is a failure, never 'safe'."""

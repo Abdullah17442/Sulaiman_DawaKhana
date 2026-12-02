@@ -15,16 +15,19 @@ This module imports nothing outside the safety package.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Generic, TypeVar
 
 from .emergency.engine import unavailable_evaluation
+from .emergency.messages import GENERIC_URGENT_MESSAGE
 from .emergency.models import (
     EmergencyEvaluation,
     EvaluationStatus,
     InputSource,
+    ModelVerdict,
     ResolvedMessage,
     SafetyInput,
 )
@@ -78,8 +81,9 @@ class GuardedOutcome(Generic[T]):
 
 
 class SafetyGate:
-    def __init__(self, engine: Any):
+    def __init__(self, engine: Any, *, second_opinion: Any = None):
         self._engine = engine
+        self._second_opinion = second_opinion
 
     def check(self, case: CaseSafetyContext, checkpoint: Checkpoint) -> GateDecision:
         try:
@@ -96,6 +100,7 @@ class SafetyGate:
             evaluation = unavailable_evaluation("engine_crashed", f"{type(e).__name__}: {e}",
                                                 case_id=case.case_id)
 
+        evaluation = self._with_second_opinion(case, evaluation)
         failed = evaluation.status is EvaluationStatus.ENGINE_UNAVAILABLE
         return GateDecision(
             checkpoint=checkpoint,
@@ -104,6 +109,18 @@ class SafetyGate:
             user_message=evaluation.message,
             retry_allowed=self.can_retry() if failed else True,
         )
+
+    def _with_second_opinion(self, case: CaseSafetyContext,
+                             evaluation: EmergencyEvaluation) -> EmergencyEvaluation:
+        """ER-15: the model may escalate the rule result, never lower it."""
+        if self._second_opinion is None or evaluation.status is not EvaluationStatus.NO_MATCH:
+            return evaluation
+        assessment = self._second_opinion.assess(list(case.inputs))
+        if assessment.verdict is ModelVerdict.EMERGENCY:
+            return dataclasses.replace(evaluation, status=EvaluationStatus.MATCHED,
+                                       message=GENERIC_URGENT_MESSAGE,
+                                       messages=(GENERIC_URGENT_MESSAGE,))
+        return evaluation
 
     def can_retry(self) -> bool:
         """The user may retry only once the engine is operational again."""
