@@ -64,6 +64,25 @@ def build_audit_record(evaluation: EmergencyEvaluation,
     }
 
 
+def build_second_opinion_record(evaluation: EmergencyEvaluation, latency_ms: int) -> dict:
+    """ER-15: one record per model consultation. Quotes are kept only on escalation."""
+    a = evaluation.second_opinion
+    escalated = evaluation.second_opinion_status == "escalated"
+    return {
+        "auditSchemaVersion": AUDIT_SCHEMA_VERSION,
+        "event": "model_second_opinion",
+        "evaluationId": evaluation.evaluation_id,
+        "caseId": evaluation.case_id,
+        "secondOpinionStatus": evaluation.second_opinion_status,
+        "verdict": None if a is None else a.verdict.value,
+        "warningSign": None if a is None else a.warning_sign,
+        "modelId": None if a is None else a.model_id,
+        "evidence": list(a.evidence) if escalated and a is not None else [],
+        "resultStatus": evaluation.status.value,
+        "latencyMs": latency_ms,
+    }
+
+
 def _mention(m) -> dict:
     return {
         "concept": m.concept_id,

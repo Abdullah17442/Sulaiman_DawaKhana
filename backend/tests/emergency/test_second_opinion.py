@@ -8,6 +8,7 @@ import time
 
 import pytest
 
+from generaldoctor.safety.emergency.audit import InMemoryAuditSink
 from generaldoctor.safety.emergency.engine import EmergencySafetyEngine
 from generaldoctor.safety.emergency.messages import GENERIC_URGENT_MESSAGE, MODEL_CLARIFICATION_MESSAGE
 from generaldoctor.safety.emergency.models import (
@@ -186,6 +187,26 @@ def test_result_records_whether_the_model_changed_it(engine, text, model, expect
         assert record["warningSign"] == "anaphylaxis"
         assert record["evidence"] == ["throat"]
         assert record["modelId"] == "fake-model"
+
+
+@pytest.mark.parametrize("model, status, evidence", [
+    (FakeModel(ModelVerdict.EMERGENCY, "anaphylaxis", ["throat is closing"]), "escalated",
+     ["throat is closing"]),
+    (FakeModel(ModelVerdict.NOT_EMERGENCY, None, ["my report"]), "unchanged", []),   # no quotes kept
+    (FailingModel(), "unavailable", []),
+])
+def test_each_model_consultation_is_audited(engine, model, status, evidence):
+    sink = InMemoryAuditSink()
+    decision = SafetyGate(engine, second_opinion=model, audit_sink=sink).check(
+        case_with("Please explain my report"), Checkpoint.FIRST_MESSAGE)
+    [record] = sink.records
+    assert record["event"] == "model_second_opinion"
+    assert record["evaluationId"] == decision.evaluation.evaluation_id
+    assert record["caseId"] == "case-1"
+    assert record["secondOpinionStatus"] == status
+    assert record["evidence"] == evidence
+    assert record["resultStatus"] == decision.status.value
+    assert isinstance(record["latencyMs"], int)
 
 
 def test_result_has_no_second_opinion_when_no_model_is_configured(engine):

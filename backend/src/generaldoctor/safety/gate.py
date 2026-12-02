@@ -18,10 +18,12 @@ from __future__ import annotations
 import dataclasses
 import logging
 import threading
+import time
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Generic, TypeVar
 
+from .emergency.audit import AuditSink, build_second_opinion_record
 from .emergency.engine import unavailable_evaluation
 from .emergency.messages import GENERIC_URGENT_MESSAGE, MODEL_CLARIFICATION_MESSAGE
 from .emergency.models import (
@@ -89,8 +91,10 @@ class GuardedOutcome(Generic[T]):
 
 class SafetyGate:
     def __init__(self, engine: Any, *, second_opinion: Any = None,
-                 second_opinion_timeout: float = DEFAULT_SECOND_OPINION_TIMEOUT):
+                 second_opinion_timeout: float = DEFAULT_SECOND_OPINION_TIMEOUT,
+                 audit_sink: AuditSink | None = None):
         self._engine = engine
+        self._audit_sink = audit_sink
         self._second_opinion = second_opinion
         self._second_opinion_timeout = second_opinion_timeout
 
@@ -126,6 +130,17 @@ class SafetyGate:
             return evaluation
         if evaluation.status not in _ESCALATABLE:
             return dataclasses.replace(evaluation, second_opinion_status="not_asked")
+        started = time.monotonic()
+        result = self._combine(case, evaluation)
+        self._audit_model(result, int((time.monotonic() - started) * 1000))
+        return result
+
+    def _audit_model(self, result: EmergencyEvaluation, latency_ms: int) -> None:
+        if self._audit_sink is None:
+            return
+        self._audit_sink.record(build_second_opinion_record(result, latency_ms))
+
+    def _combine(self, case: CaseSafetyContext, evaluation: EmergencyEvaluation) -> EmergencyEvaluation:
         try:
             assessment = self._ask_model(list(case.inputs))
         except Exception as e:
