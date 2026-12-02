@@ -64,10 +64,30 @@ class GeminiSecondOpinion:
                 "temperature": 0,
             },
         )
-        data = json.loads(response.text)
-        return ModelAssessment(
-            verdict=ModelVerdict(data["verdict"]),
-            warning_sign=data.get("warning_sign"),
-            evidence=tuple(data.get("evidence", ())),
-            model_id=self._model,
-        )
+        return _parse(getattr(response, "text", None), self._model)
+
+
+class ModelOutputError(ValueError):
+    """Gemini's reply does not match the expected schema. The gate keeps the rule result."""
+
+
+def _parse(text: Any, model_id: str) -> ModelAssessment:
+    if not isinstance(text, str):
+        raise ModelOutputError(f"reply text is {type(text).__name__}")
+    try:
+        data = json.loads(text)
+    except ValueError as e:
+        raise ModelOutputError(f"reply is not JSON: {e}") from None
+    if not isinstance(data, dict):
+        raise ModelOutputError(f"reply is {type(data).__name__}, not an object")
+    try:
+        verdict = ModelVerdict(data.get("verdict"))
+    except ValueError:
+        raise ModelOutputError(f"unknown verdict {data.get('verdict')!r}") from None
+    sign = data.get("warning_sign")
+    if sign is not None and not isinstance(sign, str):
+        raise ModelOutputError("warning_sign is not a string")
+    evidence = data.get("evidence", [])
+    if not isinstance(evidence, list) or not all(isinstance(q, str) for q in evidence):
+        raise ModelOutputError("evidence is not a list of strings")
+    return ModelAssessment(verdict=verdict, warning_sign=sign, evidence=tuple(evidence), model_id=model_id)

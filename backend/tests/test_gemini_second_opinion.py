@@ -6,7 +6,9 @@ A fake client stands in for google-genai: tests never call the real API.
 import json
 from types import SimpleNamespace
 
-from generaldoctor.model_check.gemini import GeminiSecondOpinion
+import pytest
+
+from generaldoctor.model_check.gemini import GeminiSecondOpinion, ModelOutputError
 from generaldoctor.safety.emergency.models import InputSource, ModelAssessment, ModelVerdict, SafetyInput
 
 
@@ -54,3 +56,18 @@ def test_user_text_is_sent_as_data_separate_from_the_instructions():
         {"source": "user_message", "text": injected},
         {"source": "report_text", "text": "Impression: pneumonia"},
     ]}
+
+
+@pytest.mark.parametrize("text", [
+    None,
+    "not json",
+    "[]",
+    reply(warning_sign=None, evidence=[]),                                  # no verdict
+    reply(verdict="urgent", warning_sign=None, evidence=[]),                # unknown verdict
+    reply(verdict="emergency", warning_sign=5, evidence=[]),
+    reply(verdict="emergency", warning_sign=None, evidence="throat"),
+    reply(verdict="emergency", warning_sign=None, evidence=[1, 2]),
+])
+def test_malformed_reply_is_rejected(text):
+    with pytest.raises(ModelOutputError):
+        GeminiSecondOpinion(FakeClient(text), model="gemini-test").assess(INPUTS)
