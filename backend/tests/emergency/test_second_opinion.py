@@ -171,6 +171,28 @@ class MalformedModel:
         return self.value
 
 
+@pytest.mark.parametrize("text, model, expected_status", [
+    ("Please explain my report", FakeModel(ModelVerdict.EMERGENCY, "anaphylaxis", ["throat"]), "escalated"),
+    ("Please explain my report", FakeModel(ModelVerdict.NOT_EMERGENCY), "unchanged"),
+    ("Please explain my report", FailingModel(), "unavailable"),
+    ("I am coughing blood", FakeModel(ModelVerdict.NOT_EMERGENCY), "not_asked"),
+])
+def test_result_records_whether_the_model_changed_it(engine, text, model, expected_status):
+    decision = SafetyGate(engine, second_opinion=model).check(case_with(text), Checkpoint.FIRST_MESSAGE)
+    record = decision.evaluation.to_dict()["secondOpinion"]
+    assert record["status"] == expected_status
+    if expected_status == "escalated":
+        assert record["verdict"] == "emergency"
+        assert record["warningSign"] == "anaphylaxis"
+        assert record["evidence"] == ["throat"]
+        assert record["modelId"] == "fake-model"
+
+
+def test_result_has_no_second_opinion_when_no_model_is_configured(engine):
+    decision = SafetyGate(engine).check(case_with("Please explain my report"), Checkpoint.FIRST_MESSAGE)
+    assert decision.evaluation.to_dict()["secondOpinion"] is None
+
+
 @pytest.mark.parametrize("value", [
     None,
     {"verdict": "emergency"},

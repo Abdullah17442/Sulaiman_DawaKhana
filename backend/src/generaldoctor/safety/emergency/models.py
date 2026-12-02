@@ -156,6 +156,9 @@ class EmergencyEvaluation:
     failure_detail: str | None = None
     case_id: str | None = None
     audit_recorded: bool = False
+    # ER-15: not_asked / unchanged / escalated / unavailable; None when no model is configured
+    second_opinion_status: str | None = None
+    second_opinion: ModelAssessment | None = None
 
     @property
     def explanations_allowed(self) -> bool:
@@ -190,7 +193,20 @@ class EmergencyEvaluation:
             "explanationsAllowed": self.explanations_allowed,
             "failureReason": self.failure_reason,
             "engineVersion": self.engine_version,
+            "secondOpinion": _second_opinion_dict(self.second_opinion_status, self.second_opinion),
         }
+
+
+def _second_opinion_dict(status: str | None, a: ModelAssessment | None) -> dict | None:
+    if status is None:
+        return None
+    return {
+        "status": status,
+        "verdict": None if a is None else a.verdict.value,
+        "warningSign": None if a is None else a.warning_sign,
+        "evidence": [] if a is None else list(a.evidence),
+        "modelId": None if a is None else a.model_id,
+    }
 
 
 def _mention_dict(m: Mention) -> dict:

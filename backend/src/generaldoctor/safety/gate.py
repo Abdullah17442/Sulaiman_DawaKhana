@@ -122,23 +122,28 @@ class SafetyGate:
     def _with_second_opinion(self, case: CaseSafetyContext,
                              evaluation: EmergencyEvaluation) -> EmergencyEvaluation:
         """ER-15: the model may escalate the rule result, never lower it."""
-        if self._second_opinion is None or evaluation.status not in _ESCALATABLE:
+        if self._second_opinion is None:
             return evaluation
+        if evaluation.status not in _ESCALATABLE:
+            return dataclasses.replace(evaluation, second_opinion_status="not_asked")
         try:
             assessment = self._ask_model(list(case.inputs))
         except Exception as e:
             # The rule engine is the safety floor; a model outage never blocks guidance.
             _log.warning("model second opinion failed: %s: %s", type(e).__name__, e)
-            return evaluation
+            return dataclasses.replace(evaluation, second_opinion_status="unavailable")
+        recorded = {"second_opinion": assessment}
         if assessment.verdict is ModelVerdict.EMERGENCY:
             return dataclasses.replace(evaluation, status=EvaluationStatus.MATCHED,
                                        message=GENERIC_URGENT_MESSAGE,
-                                       messages=(GENERIC_URGENT_MESSAGE,))
+                                       messages=(GENERIC_URGENT_MESSAGE,),
+                                       second_opinion_status="escalated", **recorded)
         if assessment.verdict is ModelVerdict.POSSIBLE and evaluation.status is EvaluationStatus.NO_MATCH:
             return dataclasses.replace(evaluation, status=EvaluationStatus.NEEDS_CLARIFICATION,
                                        message=MODEL_CLARIFICATION_MESSAGE,
-                                       messages=(MODEL_CLARIFICATION_MESSAGE,))
-        return evaluation
+                                       messages=(MODEL_CLARIFICATION_MESSAGE,),
+                                       second_opinion_status="escalated", **recorded)
+        return dataclasses.replace(evaluation, second_opinion_status="unchanged", **recorded)
 
     def _ask_model(self, inputs: list[SafetyInput]) -> Any:
         box: dict[str, Any] = {}
