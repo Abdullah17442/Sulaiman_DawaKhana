@@ -4,6 +4,7 @@ A fake client stands in for google-genai: tests never call the real API.
 """
 
 import json
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -71,3 +72,25 @@ def test_user_text_is_sent_as_data_separate_from_the_instructions():
 def test_malformed_reply_is_rejected(text):
     with pytest.raises(ModelOutputError):
         GeminiSecondOpinion(FakeClient(text), model="gemini-test").assess(INPUTS)
+
+
+@pytest.fixture
+def fake_genai(monkeypatch):
+    created = []
+
+    class Client:
+        def __init__(self, *, api_key):
+            created.append(api_key)
+            self.models = FakeClient(reply(verdict="possible", warning_sign=None, evidence=[]))
+
+    genai = SimpleNamespace(Client=Client)
+    monkeypatch.setitem(sys.modules, "google", SimpleNamespace(genai=genai))
+    monkeypatch.setitem(sys.modules, "google.genai", genai)
+    return created
+
+
+def test_from_env_builds_a_client_with_the_configured_key_and_model(fake_genai):
+    checker = GeminiSecondOpinion.from_env({"GEMINI_API_KEY": "k-123",
+                                            "GENERALDOCTOR_GEMINI_MODEL": "gemini-x"})
+    assert fake_genai == ["k-123"]
+    assert checker.assess(INPUTS).model_id == "gemini-x"

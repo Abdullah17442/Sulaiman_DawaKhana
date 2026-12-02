@@ -8,10 +8,13 @@ data, never mixed into the instructions.
 from __future__ import annotations
 
 import json
-from typing import Any, Sequence
+import os
+from typing import Any, Mapping, Sequence
 
 from generaldoctor.safety.emergency.models import ModelAssessment, ModelVerdict, SafetyInput
 from generaldoctor.safety.emergency.rules import REQUIRED_WARNING_SIGNS
+
+DEFAULT_MODEL = "gemini-2.5-flash"
 
 SYSTEM_INSTRUCTION = f"""\
 You are an emergency triage checker inside a medical guidance app. You do not diagnose and you
@@ -50,6 +53,15 @@ class GeminiSecondOpinion:
     def __init__(self, client: Any, *, model: str):
         self._client = client
         self._model = model
+
+    @classmethod
+    def from_env(cls, environ: Mapping[str, str] | None = None) -> "GeminiSecondOpinion":
+        """Build from GEMINI_API_KEY and GENERALDOCTOR_GEMINI_MODEL. Needs `pip install .[llm]`."""
+        env = os.environ if environ is None else environ
+        from google import genai   # imported here so nothing else needs google-genai installed
+
+        return cls(genai.Client(api_key=env.get("GEMINI_API_KEY")),
+                   model=env.get("GENERALDOCTOR_GEMINI_MODEL", DEFAULT_MODEL))
 
     def assess(self, inputs: Sequence[SafetyInput]) -> ModelAssessment:
         contents = json.dumps({"case_inputs": [{"source": i.source.value, "text": i.text} for i in inputs]},

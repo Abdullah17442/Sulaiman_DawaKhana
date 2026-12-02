@@ -13,6 +13,8 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+# Optional model second opinion for the safety gate (ER-15). The engine never needs it.
+llm = ["google-genai>=1.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
