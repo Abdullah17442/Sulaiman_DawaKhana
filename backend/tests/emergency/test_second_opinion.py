@@ -60,3 +60,11 @@ def test_model_emergency_turns_rule_no_match_into_urgent_guidance(engine):
     assert outcome.decision.proceed is False
     assert outcome.decision.user_message == GENERIC_URGENT_MESSAGE
     assert step.calls == 0
+
+
+def test_model_emergency_turns_rule_clarification_into_urgent_guidance(engine):
+    model = FakeModel(ModelVerdict.EMERGENCY, "severe_chest_pain", ["crushing chest pain"])
+    decision = SafetyGate(engine, second_opinion=model).check(
+        case_with("I have chest pain"), Checkpoint.FIRST_MESSAGE)
+    assert decision.status is S.MATCHED
+    assert decision.user_message == GENERIC_URGENT_MESSAGE

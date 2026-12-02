@@ -35,6 +35,10 @@ from .emergency.models import (
 _log = logging.getLogger(__name__)
 T = TypeVar("T")
 
+# Rule results a model second opinion may raise (ER-15). MATCHED and
+# ENGINE_UNAVAILABLE are already as urgent as possible.
+_ESCALATABLE = (EvaluationStatus.NO_MATCH, EvaluationStatus.NEEDS_CLARIFICATION)
+
 
 class Checkpoint(str, Enum):
     FIRST_MESSAGE = "first_message"
@@ -113,7 +117,7 @@ class SafetyGate:
     def _with_second_opinion(self, case: CaseSafetyContext,
                              evaluation: EmergencyEvaluation) -> EmergencyEvaluation:
         """ER-15: the model may escalate the rule result, never lower it."""
-        if self._second_opinion is None or evaluation.status is not EvaluationStatus.NO_MATCH:
+        if self._second_opinion is None or evaluation.status not in _ESCALATABLE:
             return evaluation
         assessment = self._second_opinion.assess(list(case.inputs))
         if assessment.verdict is ModelVerdict.EMERGENCY:
