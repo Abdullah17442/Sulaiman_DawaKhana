@@ -39,7 +39,8 @@ All of them live under `backend/src/generaldoctor/`.
 |---|---|---|---|
 | `safety/` (**exists**) | Emergency engine, safety gate, rules, audit chain for safety | Safety Agent | none (called only in-process) |
 | `model_check/` (**exists**) | Gemini second opinion (ER-15) | (part of Safety Agent) | none |
-| `cases/` | Cases, turns, inputs, consent, case ownership | Intake Agent | `/cases`, `/cases/{id}/messages`, `/cases/{id}/structured-inputs` |
+| `cases/` | Cases, turns, inputs, **chat history** (user and assistant messages), consent, case ownership | Intake Agent | `/cases`, `/cases/{id}/messages`, `/cases/{id}/structured-inputs` |
+| `context/` | **Per-user context** (confirmed profile facts, preferences, case summaries) and **per-agent saved state** for each user | (serves all agents) | `/me`, `/me/context`, `/cases/{id}/agents` |
 | `reports/` | Report files, extraction, confirmed fields | Report Extraction, Lab Interpretation | `/cases/{id}/reports` |
 | `imaging/` | Image files, quality checks | Vision Quality, Imaging Finding | `/cases/{id}/images` |
 | `models/` | Model registry, manifests, loader, inference, shadow runs | (serves all agents) | `/admin/models` |
@@ -53,9 +54,11 @@ All of them live under `backend/src/generaldoctor/`.
 ### 1.2 Dependency rules (enforced by tests)
 
 ```
-platform ──► orchestration ──► cases, reports, imaging, models, knowledge, explanation, summary
+platform ──► orchestration ──► cases, context, reports, imaging, models, knowledge, explanation, summary
                     │
                     └──► safety  (every guidance step runs through SafetyGate)
+
+context      imports nothing from orchestration or agents (agents never write context directly)
 
 safety       imports nothing outside safety/          (existing rule, MODEL_CONTEXT §3)
 model_check  imports safety types only                (it implements SecondOpinion)
@@ -97,9 +100,12 @@ into `no_match`, and it is never a 503.
 
 ## 3. Authentication, ownership and consent (ENG-6.1)
 
-* `POST /api/v1/sessions` creates an **anonymous session** and returns a bearer token. Signed-in accounts can
-  be added later without changing any case endpoint.
-* Every case belongs to the session or account that created it. **Every case route checks ownership first.**
+* **Everything is owned by a user (`usr_…`).** Chat history, cases, saved user context and saved agent state
+  are all keyed by `userId`, so a user sees their own history across sessions and devices.
+* `POST /api/v1/sessions` creates an **anonymous user** and a session for it, and returns
+  `{ "token", "userId", "expiresAt" }`. Anonymous users keep their history for as long as they keep the token.
+  An account sign-in (D7) attaches that same `userId` to the account; nothing is copied or re-keyed.
+* Every case belongs to the user who created it. **Every case and context route checks ownership first.**
   A case that exists but belongs to someone else returns **404**, not 403, so case IDs cannot be probed.
 * Roles for `/admin/*`: `model_admin`, `auditor`, `clinical_reviewer`. Each read of audit data is itself
   audited (ER-08, AC-08.4).
@@ -110,6 +116,12 @@ into `no_match`, and it is never a 503.
   |---|---|---|
   | `consent.dataProcessing` | The user agrees to processing for guidance. Required to create a case | none (must be `true`) |
   | `consent.externalModelProcessing` | The user's text may be sent to Gemini (second opinion, explanation) | `false` |
+  | `consent.rememberContext` | Confirmed facts and case summaries may be kept **across cases** (section 5.9) | `false` |
+
+  `dataProcessing` and `externalModelProcessing` are set per case. `rememberContext` is a **user-level**
+  setting (`PATCH /api/v1/me`), because it controls data that outlives a case. Chat history inside a case is
+  always kept for the life of the case: the safety gate needs every input of the case. That does not depend
+  on `rememberContext`.
 
   `externalModelProcessing` stays switched off for everyone until PROD approves the ER-08 data policy
   (AC-15.6), whatever the user chooses. While it is off, the gate runs **rules only**, and explanations use
@@ -229,7 +241,7 @@ Enums. **Engineering defines the names only. CLIN owns how inputs map to them**,
 
 | Method and path | Purpose |
 |---|---|
-| `POST /api/v1/sessions` | Create an anonymous session. Returns `{ "token", "expiresAt" }` |
+| `POST /api/v1/sessions` | Create an anonymous user and session. Returns `{ "token", "userId", "expiresAt" }` |
 | `GET /api/v1/emergency-contacts?country=PK` | Verified, unexpired contacts for a country. Returns an empty list if none, never a guessed number (ER-07) |
 | `GET /api/v1/health` | Liveness and component health (section 7) |
 
@@ -251,16 +263,28 @@ Creates a case (`CaseSafetyContext`). The first message may be sent in the same 
 Response `201`: `{ "caseId", "createdAt", "turn": <TurnResult or null> }`. When `firstMessage` is present,
 the gate runs at `Checkpoint.FIRST_MESSAGE`.
 
+#### `GET /api/v1/cases`
+
+Lists **the current user's** cases, newest first, with cursor pagination (`?cursor=…&limit=20`, at most 100).
+Each item: `{ "caseId", "title", "createdAt", "lastActivityAt", "latestSafetyStatus", "status" }`.
+`title` is the first 60 characters of the first message; it is not generated by a model. `status` is `open` or
+`closed`.
+
 #### `GET /api/v1/cases/{caseId}`
 
-Returns the case: settings, its inputs (text, source, inputId), the latest `safety` block, reports, images,
-assessments and summary status. **The latest safety block always reflects all inputs of the case**, because
+Returns the case: settings, the latest `safety` block, reports, images, assessments and summary status. The
+conversation itself is read with `GET /cases/{caseId}/messages` (section 5.3). **The latest safety block always reflects all inputs of the case**, because
 the gate re-evaluates the whole case at every checkpoint.
 
 #### `PATCH /api/v1/cases/{caseId}`
 
 Changes only `language`, `country` or `consent.externalModelProcessing`. A change to `country` affects only
 which emergency contacts are shown.
+
+#### `POST /api/v1/cases/{caseId}/close`
+
+Marks the case `closed`. A closed case keeps its chat history and can be read, but new input returns `409`
+(`case_closed`); the user starts a new case. If `rememberContext` is on, a case summary is saved (section 5.9).
 
 #### `DELETE /api/v1/cases/{caseId}`
 
@@ -295,15 +319,62 @@ Response `200`, a **TurnResult**:
   "turnId": "turn_02",
   "safety": { "…section 4.1…" },
   "nextAction": "answer_clarification",
-  "followUp": null
+  "followUp": null,
+  "assistantMessages": [ { "messageId": "msg_002", "role": "assistant", "kind": "safety_clarification", "…": "…" } ],
+  "contextProposals": []
 }
 ```
+
+`assistantMessages` holds the chat-history entries this turn added (same shape as
+`GET /cases/{caseId}/messages`), so the client can append them without re-reading history.
+`contextProposals` is described in section 5.9.
 
 * `followUp` holds the **Intake Agent's** next structured question (for example "How long have you had the
   cough?"). It is present **only** when `safety.status` is `no_match`, because generating it is downstream work.
   When Gemini is not allowed, the question comes from the structured question set (agent fallback
   `ask_structured_questions`).
 * An unanswered clarification, or an "I don't know" answer, never opens the gate (ER-12, AC-12.3).
+
+#### `GET /api/v1/cases/{caseId}/messages` (chat history)
+
+Returns the case's full conversation: what the user sent **and** what the system showed, in order. Cursor
+pagination, oldest first by default (`?cursor=…&limit=50&order=asc|desc`, at most 200).
+
+```json
+{
+  "caseId": "case_9QxT…",
+  "items": [
+    {
+      "messageId": "msg_001", "role": "user", "kind": "message",
+      "text": "I have chest pain since this morning", "language": "en",
+      "createdAt": "2026-12-07T10:15:00Z", "turnId": "turn_01"
+    },
+    {
+      "messageId": "msg_002", "role": "assistant", "kind": "safety_clarification",
+      "text": "How severe is the pain? If you are not sure, seek urgent medical care now…",
+      "language": "en", "createdAt": "2026-12-07T10:15:01Z", "turnId": "turn_01",
+      "ref": { "evaluationId": "ev_7f2c…", "safetyMessageId": "MSG-CLARIFY-SEVERITY", "status": "needs_clarification" }
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+| `role` | `kind` values | Written by |
+|---|---|---|
+| `user` | `message`, `answer`, `structured_input`, `report_upload`, `image_upload` | the user |
+| `assistant` | `safety_urgent`, `safety_clarification`, `follow_up_question`, `guidance`, `summary_ready` | the system |
+
+Rules:
+
+* **History is append-only.** No endpoint edits or deletes a single message. A user correction is a new
+  message. This matches the gate, where nothing retracts an earlier statement (CLINICAL_REVIEW §H), so the
+  history shown is exactly what the gate evaluated.
+* Assistant messages store the **exact text shown**, with the IDs that produced it (`evaluationId`,
+  `safetyMessageId`, `assessmentId`). Re-reading history never regenerates text.
+* An urgent message is stored even if the audit write failed (ER-09).
+* `role: "system"` and prompts sent to Gemini are **never** part of chat history. They live only in the
+  audit log.
 
 ### 5.4 Structured inputs: `POST /api/v1/cases/{caseId}/structured-inputs`
 
@@ -472,6 +543,135 @@ The summary lists the following:
 Building the summary is downstream work. If the latest safety status is `matched`, the summary is still
 produced, because it helps the clinician who receives the patient, and it puts the urgent message first.
 
+### 5.9 User context and saved agent state
+
+Agents are **stateless code**: any process can run any agent for any user. What an agent knows about a user
+is **saved data** in the `context/` module, loaded before each agent run and saved after it. There are two
+levels:
+
+| Level | Key | Lifetime | Holds | Example |
+|---|---|---|---|---|
+| **Agent state** | `(userId, caseId, agentName)` | the case | One agent's working memory for that conversation | Intake Agent: questions asked, answers collected, questions still open |
+| **User context** | `userId` | across cases; needs `rememberContext` | Confirmed facts and preferences the user agreed to keep | age, sex, pregnancy, known long-term conditions, preferred language, summaries of past cases |
+
+#### Safety rules for saved context
+
+1. **Saved context never makes anything less urgent.** Context is given to agents and to the summary. It is
+   **never** used to skip, shorten or override a gate check.
+2. **Symptoms from past cases are never fed into a new case's emergency evaluation.** The gate evaluates
+   only the inputs of the current case. Last month's "chest pain" must not read as current chest pain
+   (ER-05), and it must not make the new case look safer.
+3. **Only confirmed profile facts reach the gate.** When a new case is created and `rememberContext` is on,
+   confirmed facts of kind `demographic` or `population` (age, pregnancy) are added to the case once, as a
+   `STRUCTURED_INTAKE` input, so age-scoped rules (ER-13) can use them. They appear in chat history as
+   `role: user, kind: structured_input`, so the user can see what was used.
+4. **Agents can only propose facts; the user confirms them.** An agent, and Gemini in particular, never writes
+   a fact into user context directly. Proposals wait as `proposed` until the user confirms or rejects them.
+   A model's guess about a user's health can therefore never become a remembered fact.
+5. **Nothing diagnostic is stored as a fact.** The fact kinds are a closed list (below). No kind exists for a
+   disease result, a model output or a "likely condition".
+
+#### `GET /api/v1/me` and `PATCH /api/v1/me`
+
+```json
+{
+  "userId": "usr_5K…",
+  "accountType": "anonymous",
+  "preferences": { "language": "ur", "country": "PK" },
+  "consent": { "rememberContext": true },
+  "createdAt": "2026-12-01T09:00:00Z"
+}
+```
+
+`PATCH` changes `preferences` and `consent.rememberContext`. New cases copy `language` and `country` from
+`preferences` unless the request sets them. Turning `rememberContext` **off** stops new facts and summaries
+from being saved and stops existing ones from being used. It does not delete them; `DELETE /me/context` does.
+
+#### `GET /api/v1/me/context`
+
+```json
+{
+  "userId": "usr_5K…",
+  "facts": [
+    {
+      "factId": "fact_01", "kind": "demographic", "key": "age_years", "value": 34,
+      "status": "confirmed", "source": { "caseId": "case_9QxT…", "messageId": "msg_001" },
+      "confirmedAt": "2026-12-07T10:20:00Z"
+    },
+    {
+      "factId": "fact_02", "kind": "condition_history", "key": "long_term_condition", "value": "asthma",
+      "status": "proposed", "proposedBy": "intake_agent",
+      "source": { "caseId": "case_9QxT…", "messageId": "msg_005" }
+    }
+  ],
+  "caseSummaries": [
+    {
+      "caseId": "case_2Ab…", "closedAt": "2026-11-20T18:00:00Z",
+      "text": "User asked about a fever lasting 3 days. They were advised to see a clinician the same day.",
+      "generatedBy": "template"
+    }
+  ]
+}
+```
+
+| `kind` (closed list) | Allowed `key`s |
+|---|---|
+| `demographic` | `age_years`, `sex` |
+| `population` | `pregnant`, `breastfeeding` |
+| `condition_history` | `long_term_condition` (user-stated, free text, max 100 characters) |
+| `lifestyle` | `smoking_status`, `pack_years` |
+| `preference` | `contact_preference`, `reading_level` |
+
+A key outside this table returns `422`. Adding a kind is a contract change, so it needs this document updated
+and a PROD + CLIN review.
+
+| Method and path | Purpose |
+|---|---|
+| `POST /api/v1/me/context/facts` | The user adds a fact. It is saved as `confirmed` |
+| `POST /api/v1/me/context/facts/{factId}/confirm` | Confirm a `proposed` fact. The user may correct `value` in the body |
+| `POST /api/v1/me/context/facts/{factId}/reject` | Reject a proposal. The same proposal is not offered again |
+| `DELETE /api/v1/me/context/facts/{factId}` | Forget one fact |
+| `DELETE /api/v1/me/context/case-summaries/{caseId}` | Forget one past-case summary |
+| `DELETE /api/v1/me/context` | Forget all user context. Chat history is kept until its case is deleted |
+| `DELETE /api/v1/me` | Delete the user and everything they own (ER-08). Returns `202`. Audit chain tombstones are used |
+
+Pending proposals are also returned on each TurnResult as `contextProposals: [ { "factId", "key", "value" } ]`,
+so the client can ask "Should we remember that you have asthma?" in the conversation itself. A proposal is
+only shown when `safety.status` is `no_match`; urgent screens never show it.
+
+**Case summaries** are written when a case is closed (`POST /api/v1/cases/{caseId}/close`) and
+`rememberContext` is on. They are built from the **template** text of the guidance given, not by Gemini, so a
+summary never adds anything that was not shown to the user. They contain no model output.
+
+#### `GET /api/v1/cases/{caseId}/agents` and `GET /api/v1/cases/{caseId}/agents/{agentName}/state`
+
+These show the saved per-agent state for the user's own case, for transparency and support. They are
+read-only: only `orchestration` writes agent state.
+
+```json
+{
+  "caseId": "case_9QxT…",
+  "agentName": "intake_agent",
+  "agentVersion": "1.0.0",
+  "stateVersion": 7,
+  "updatedAt": "2026-12-07T10:22:00Z",
+  "state": {
+    "askedQuestions": ["symptom_duration", "fever_measured"],
+    "collected": { "symptom_duration": "3 days", "fever_measured": "yes" },
+    "openQuestions": ["temperature_value"]
+  }
+}
+```
+
+* Each agent declares a JSON Schema for its `state` in the agent registry (`state_schema`, section 9.4). State
+  that fails the schema is not saved, and the agent starts from empty state on its next run. It is never
+  partly saved.
+* `stateVersion` increases on each save. A save with an old `stateVersion` is rejected and retried
+  (optimistic locking), so two concurrent turns cannot overwrite each other.
+* Agent state is capped at 64 KB per agent per case.
+* A new `agentVersion` with an incompatible schema starts from empty state. Agents must cope with empty
+  state, because that is also the state of every new case.
+
 ---
 
 ## 6. Model registry and plugin contract
@@ -639,6 +839,8 @@ Errors use `application/problem+json`:
 | 403 | `forbidden` | Only for admin routes, when the role is missing |
 | 404 | `not_found` | The resource does not exist **or is not yours** |
 | 409 | `idempotency_conflict` | The same `Idempotency-Key` was sent with a different body |
+| 409 | `case_closed` | New input sent to a closed case |
+| 409 | `fact_not_proposed` | Confirming or rejecting a fact that is not `proposed` |
 | 413 | `payload_too_large` | The upload is over its limit |
 | 415 | `unsupported_media_type` | The file content is not an accepted type |
 | 422 | `invalid_input`, `invalid_structured_input`, `unknown_input_type`, `consent_required` | Boundary validation failed |
@@ -667,12 +869,26 @@ They are shown as JSON for readability.
   "inputs": [{ "inputId": "si_02", "inputType": "cbc_lab_values", "values": { "…" : "…" } }],
   "pathwayHint": "dengue",
   "language": "en",
-  "allowExternalModels": false
+  "allowExternalModels": false,
+  "agentState": { "stateVersion": 7, "state": { "…": "…" } },
+  "userContext": { "facts": [{ "key": "age_years", "value": 34 }], "caseSummaries": [] },
+  "history": [{ "role": "user", "text": "…" }, { "role": "assistant", "text": "…" }]
 }
 ```
 
 Agents receive only the inputs listed in their `required_inputs` (agent registry). They never receive the
 case object, and they never call the gate. `orchestration` does that.
+
+Context is passed only as far as the agent registry allows (`context_access`, section 9.4):
+
+* `agentState` is this agent's own saved state for this case. An agent never sees another agent's state.
+* `userContext` holds **confirmed facts only**, and only when `rememberContext` is on. Proposed and rejected
+  facts are never passed.
+* `history` holds the last N chat-history entries of **this case** (N set per agent, default 20). It never
+  includes other cases. Past cases appear only as their saved summaries.
+* Before any of this is sent to Gemini, it must pass `BEFORE_LLM`, and `allowExternalModels` must be `true`.
+  It is sent as JSON **data**, never mixed into instructions, the same way as the second opinion
+  (MODEL_CONTEXT §3).
 
 ### 9.2 Agent result (agent to orchestration)
 
@@ -686,9 +902,15 @@ case object, and they never call the gate. `orchestration` does that.
   "missingInformation": ["ns1_antigen_test"],
   "uncertainty": "high",
   "fallbackApplied": "request_clinician_review",
-  "sources": []
+  "sources": [],
+  "newState": { "baseStateVersion": 7, "state": { "…": "…" } },
+  "contextProposals": [{ "kind": "condition_history", "key": "long_term_condition", "value": "asthma", "sourceMessageId": "msg_005" }]
 }
 ```
+
+`orchestration` saves `newState` through the `context/` facade (schema check plus optimistic lock), and saves
+`contextProposals` as `proposed` facts. An agent result whose step ended in a gate block or a `service_error`
+saves neither, so state never reflects work the user did not see.
 
 `status`: `completed`, `fallback` or `failed`. `signals` holds only postprocessed, approved `risk_signal`
 values from `used` model runs. Today it is always empty.
@@ -711,9 +933,41 @@ The `models/` facade gives `orchestration` exactly one call:
 
 ### 9.4 Agent registry (`orchestration/registry/agents.yaml`)
 
-This follows the architecture's agent registry. It adds one field, `checkpoint`, which names the gate
-checkpoint that must pass before the agent runs. The loader rejects any agent that has downstream model
-dependencies but no checkpoint.
+This follows the architecture's agent registry. It adds three fields:
+
+* `checkpoint` names the gate checkpoint that must pass before the agent runs. The loader rejects any agent
+  that has downstream model dependencies but no checkpoint.
+* `state_schema` is the path to the JSON Schema of the agent's saved state, or `null` for a stateless agent.
+* `context_access` lists what the agent may read: any of `agent_state`, `user_facts`, `case_summaries` and
+  `history`, with `history_limit`. Anything not listed is not passed.
+
+```yaml
+intake_agent:
+  checkpoint: new_answer
+  state_schema: orchestration/agents/intake_agent/state.schema.json
+  context_access: [agent_state, user_facts, history]
+  history_limit: 20
+safety_agent:
+  checkpoint: null            # it is the gate
+  state_schema: null
+  context_access: []          # the gate reads case inputs only (safety rule 2, section 5.9)
+```
+
+A new agent is a new folder plus an entry here. It gets saved state and history with no change to `context/`.
+
+### 9.5 `context/` facade
+
+```python
+def load_agent_state(user_id: str, case_id: str, agent: str) -> AgentState | None: ...
+def save_agent_state(user_id: str, case_id: str, agent: str, state: Mapping[str, Any],
+                     *, base_version: int, schema: Mapping[str, Any]) -> AgentState: ...   # raises StaleState
+def confirmed_facts(user_id: str) -> tuple[Fact, ...]: ...          # empty when rememberContext is off
+def case_summaries(user_id: str, *, limit: int) -> tuple[CaseSummary, ...]: ...
+def propose_fact(user_id: str, proposal: FactProposal) -> Fact: ...  # always status=proposed
+```
+
+Every function takes `user_id` as its first argument, and every query filters by it. There is no function
+that reads across users, so ownership cannot be skipped by mistake.
 
 ---
 
@@ -735,7 +989,11 @@ dependencies but no checkpoint.
 | Plugin models: folder plus registry | §6.1 to §6.4, §9.3 |
 | Disable, roll back, promote | §6.5, the kill switch; the rest go through PR and CI |
 | Pickle risk, SHA-256 (`model.md` §5) | §6.2 loader rules |
-| ENG-6.1 ownership, validation, secrets | §3, §5.3 to §5.6 validation rules |
+| ENG-6.1 ownership, validation, secrets | §3, §5.3 to §5.6 validation rules, §9.5 (every context query is keyed by `userId`) |
+| Chat history per user | §5.2 `GET /cases`, §5.3 `GET /cases/{id}/messages` (append-only, exact text shown) |
+| Agent context saved per user | §5.9, §9.1, §9.2, §9.4 `state_schema` and `context_access`, §9.5 |
+| Saved context never lowers urgency, and past symptoms never reach a new case's gate | §5.9 safety rules 1 to 3 |
+| A model guess never becomes a remembered fact | §5.9 safety rules 4 and 5 (propose, then the user confirms) |
 
 ---
 
@@ -749,7 +1007,10 @@ dependencies but no checkpoint.
 | D4 | Sending user text to Gemini (`externalModelProcessing`) | PROD (ER-08) | off |
 | D5 | Retention period for cases, images, reports and shadow outputs | PROD (ER-08) | not set, so nothing is deleted automatically yet |
 | D6 | Upload size limits (10 MB reports, 15 MB images) | ENG | as stated |
-| D7 | Anonymous sessions versus required accounts | PROD | anonymous allowed |
+| D7 | Anonymous sessions versus required accounts, and how sign-in attaches an anonymous `userId` | PROD | anonymous allowed |
+| D8 | Retention for chat history, saved agent state, user facts and case summaries | PROD (ER-08) | history and agent state live as long as the case; facts and summaries until the user deletes them |
+| D9 | The closed list of fact kinds and keys (§5.9), and whether `condition_history` is allowed at all | PROD + CLIN | as listed |
+| D10 | Which confirmed facts are fed into a new case's gate (§5.9 rule 3) | CLIN (ER-13) | `age_years`, `pregnant` |
 
 ---
 
@@ -759,7 +1020,10 @@ dependencies but no checkpoint.
   first. For example: `test_matched_message_returns_200_with_urgent_message`,
   `test_case_of_another_session_returns_404`,
   `test_engine_crash_returns_engine_unavailable_not_500`,
-  `test_staging_model_output_never_appears_in_guidance`.
+  `test_staging_model_output_never_appears_in_guidance`,
+  `test_chat_history_of_another_user_returns_404`,
+  `test_past_case_symptoms_are_not_evaluated_in_a_new_case`,
+  `test_agent_proposal_is_not_used_until_the_user_confirms_it`.
 * Contract tests use a FastAPI `TestClient`, with fakes for the engine, Gemini and models (see the
   `Downstream` fake in `tests/emergency/test_gate.py`).
 * Import-boundary tests (§1.2) are written before the modules, like `test_independence.py`.
@@ -767,11 +1031,13 @@ dependencies but no checkpoint.
   fails CI.
 * Suggested order:
   1. `platform` (errors, health, sessions);
-  2. `cases` and messages wired to the existing `SafetyGate`. This gives a usable safety-only API;
-  3. structured inputs;
-  4. `models` registry (shadow only);
-  5. assessments with templates;
-  6. reports;
-  7. images;
-  8. knowledge and Gemini explanation;
-  9. summary.
+  2. `cases` and messages wired to the existing `SafetyGate`, with chat history. This gives a usable
+     safety-only API;
+  3. `context/`: agent state first (needed by the Intake Agent), then user facts and summaries;
+  4. structured inputs;
+  5. `models` registry (shadow only);
+  6. assessments with templates;
+  7. reports;
+  8. images;
+  9. knowledge and Gemini explanation;
+  10. summary.
