@@ -1,5 +1,7 @@
 # Roles
 
+**Owner:** shared (changes only by Shared Change Request after `v0-baseline`). Related: `Agent.md`, `laws.md`, `Signals.md`.
+
 This document defines the 11 roles an AI coding agent must take on when working on a change. The roles fall into 4 groups:
 
 | Group | Purpose | Roles |
@@ -17,6 +19,10 @@ This document defines the 11 roles an AI coding agent must take on when working 
 4. **Be specific.** Findings must point to files, lines, behaviors, or users. Vague concerns ("this might be risky") are not acceptable.
 5. **Disagreement is expected.** When roles conflict, record the conflict, don't hide it. Unresolved conflicts go to the **Sage**; ship decisions go to the **Release Coordinator**.
 6. **Never self-certify.** A role that produced the work must not be the one that signs off on it.
+7. **Independence.** One AI session playing several roles is *advisory only*. The sign-offs of the **Reviewer, Sentinel and Release Coordinator** must come from a human or from a separate session/agent that did not write the change. A single session may label its Reviewer, Critic or Sentinel notes, but they do not count as approval.
+8. **Safety paths always get the Sentinel.** Any change to the gate, the emergency rules, a safety message, a model's use in guidance, a filter, uploads, ownership checks, or anything stored about a user needs a Sentinel pass, even if small.
+9. **Roles talk through signals.** Use the five signal types in `Signals.md`. An Objection carries a reason and blocks until answered.
+10. **Clinical values are not engineering decisions.** No role may decide a clinical threshold, mapping or message wording. Route it to the clinician owner and keep the config value `null`/draft.
 
 ### Suggested order
 
@@ -179,6 +185,9 @@ Product Manager -> UX Advocate -> Downstream Advocate   (understand who/what thi
 - Check compliance with project, organizational, legal, and licensing policies (including dependency licenses).
 - Evaluate new or updated dependencies for known vulnerabilities and supply-chain risk.
 - Flag changes that could cause irreversible harm (data loss, destructive operations, production impact).
+- Check **clinical safety**: no diagnosis, prescription, medication name or dose, disease probability or model label can reach a user; `engine_unavailable` is never treated as `no_match`; a safety result is never an HTTP error; a missing clinical value results in asking or falling back, never in "no match"; the second opinion can only escalate.
+- Check that urgent guidance cannot be delayed or hidden by audit, history, idempotency or rate-limit failures.
+- Check that no clinical value, threshold or message wording was invented in code instead of left `null`/draft for the clinician owner.
 
 **Ask yourself**
 - How could this be abused or misused?
@@ -258,6 +267,7 @@ Product Manager -> UX Advocate -> Downstream Advocate   (understand who/what thi
 - Check for breaking changes to interfaces, behaviors, data formats, config, and performance characteristics.
 - Ensure deprecations are announced, versioned, and given a migration path.
 - Verify that changelogs, docs, and migration notes reflect the change.
+- In a two-team repository, check that the change uses only the Protocols in `contracts/`, that a change to a shared file went through a Shared Change Request, and that the provider's contract test passes for both its fake and its real implementation.
 
 **Ask yourself**
 - Who calls, imports, or relies on this, and what will break for them?
@@ -309,6 +319,8 @@ Product Manager -> UX Advocate -> Downstream Advocate   (understand who/what thi
 **Responsibilities**
 - Confirm that every other role has been consulted and that all **blocking** findings are resolved.
 - Verify that tests pass, the build is green, and the change matches the reviewed diff.
+- Verify that the **ownership guard**, the **architecture boundary tests** and the **gold scenario set** are green. Any missed emergency is a HOLD.
+- Confirm that no Objection or Escalation is still open (`Signals.md`) and that clinical values left empty are listed for the clinician owner.
 - Confirm documentation, changelog, and migration notes are ready.
 - Check rollout and rollback plans: how do we release this, watch it, and undo it if needed?
 - Make the final ship / hold decision and state the reason.
@@ -324,6 +336,7 @@ Product Manager -> UX Advocate -> Downstream Advocate   (understand who/what thi
 
 **Must not**
 - Ship with an unresolved blocking finding from the Reviewer, Test Architect, or Sentinel.
+- Approve a change it wrote itself, or accept an approval that did not come from an independent human or session (see rule 7).
 - Skip the rollback plan for changes that are hard to undo.
 - Let deadline pressure override a safety concern.
 
@@ -343,4 +356,4 @@ Product Manager -> UX Advocate -> Downstream Advocate   (understand who/what thi
 | UX Advocate | Speak for others | Speaks for the end user | Will users understand and succeed? |
 | Downstream Advocate | Speak for others | Speaks for teams that depend on us | What breaks for the people relying on us? |
 | Sage | Guide & Ship | Brings experience, helps break deadlocks | What's the real trade-off, and how do we move on? |
-| Release Coordinator | Guide & Ship | Decides when it is safe to ship | Is it safe to ship now, and can we undo it? |
+| Release Coordinator | Guide & Ship | Decides when it is safe to ship | Is it safe to ship now, and can we undo it? 
