@@ -1,0 +1,2 @@
+# Extras for 'team-a', read by pyproject.toml (dynamic optional-dependencies).
+# Owner: Team A
