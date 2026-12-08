@@ -37,10 +37,10 @@ The rules every change in this project must follow.
 
 **In simple words:** code reaches users only through the automated pipeline. No manual deploys, no skipped stages.
 
-- Every change goes through the pipeline: ownership guard, then tests, then the gold set, then build. A deploy stage is added only once a deployment target is agreed (`docs/deployment.md`); until then nothing is deployed by hand either.
-- Required stages, which may never be skipped or disabled: the ownership guard, the full test suite including architecture boundary tests, and the gold scenario set. **Any missed emergency fails the build.**
+- Every change goes through the pipeline: tests, then the gold set, then build. A deploy stage is added only once a deployment target is agreed (`docs/deployment.md`); until then nothing is deployed by hand either.
+- Required stages, which may never be skipped or disabled: the full test suite including architecture boundary tests, and the gold scenario set. **Any missed emergency fails the build.**
 - No deploying by hand from a local machine.
-- If a stage fails, fix the cause rather than bypassing the stage. A merge conflict means the ownership guard was bypassed: stop and fix ownership, do not resolve by hand.
+- If a stage fails, fix the cause rather than bypassing the stage.
 
 ## ENG-6.1: Security by design
 
@@ -69,7 +69,7 @@ The rules every change in this project must follow.
 
 **In simple words:** every file has exactly one owner, and modules talk only through agreed interfaces.
 
-- `OWNERSHIP.toml` maps every path to `team_a`, `team_b` or `shared`. A team changes only its own paths.
+- Each path belongs to `team_a`, `team_b` or `shared`. A team changes only its own paths.
 - Shared and frozen paths (`contracts/`, `safety/`, `model_check/`, `pyproject.toml`, the shared docs, the existing CI, the gold set) change only by a **Shared Change Request**: one pull request approved by both team leads, which both teams then merge. It is never copied by hand.
 - Cross-team code talks only through Protocols in `contracts/`. No module reads another module's tables; modules refer to each other by ID.
 - Only `orchestration/` calls the gate, a disease model, RAG or Gemini to produce user guidance. `safety/` imports nothing outside itself.

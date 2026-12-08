@@ -1,0 +1,73 @@
+name: Database Schema & Atlas Migrations
+
+on:
+  pull_request:
+    paths:
+      - "database/**"
+      - "atlas.hcl"
+  push:
+    branches: [main]
+    paths:
+      - "database/**"
+      - "atlas.hcl"
+
+jobs:
+  verify-and-migrate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: generaldoctor
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Atlas CLI
+        uses: ariga/setup-atlas@v0
+
+      - name: Create clean Atlas dev database
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d postgres -c "CREATE DATABASE atlas_dev;"
+
+      - name: Validate declarative schemas and apply to local Postgres
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/generaldoctor?sslmode=disable
+          ATLAS_DEV_URL: postgres://postgres:postgres@localhost:5432/atlas_dev?sslmode=disable
+        run: |
+          atlas schema apply --env local --auto-approve
+          atlas schema inspect --env local
+
+      - name: Validate versioned migrations (if present)
+        env:
+          ATLAS_DEV_URL: postgres://postgres:postgres@localhost:5432/atlas_dev?sslmode=disable
+        run: |
+          if [ -f database/migrations/atlas.sum ]; then
+            atlas migrate validate --env local
+          else
+            echo "No versioned migrations yet; declarative schema validated."
+          fi
+
+      - name: Auto-migrate Neon dev branch on main push
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && secrets.NEON_DIRECT_DATABASE_URL != ''
+        env:
+          DATABASE_URL: ${{ secrets.NEON_DIRECT_DATABASE_URL }}
+          ATLAS_DEV_URL: postgres://postgres:postgres@localhost:5432/atlas_dev?sslmode=disable
+        run: |
+          if [ -f database/migrations/atlas.sum ]; then
+            atlas migrate apply --env neon_dev
+          else
+            atlas schema apply --env neon_dev --auto-approve
+          fi

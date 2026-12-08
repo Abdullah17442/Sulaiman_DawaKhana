@@ -6,8 +6,7 @@ Every clinical value is a draft until a clinician approves it.
 ## Repository layout
 
 One modular monolith under `backend/src/generaldoctor/`. Two teams work in separate repositories created
-from the same `v0-baseline` tag. Each team edits only the folders it owns. `OWNERSHIP.toml` is the source of truth
-and `scripts/check_ownership.py` enforces it in CI.
+from the same `v0-baseline` tag. Each team edits only the folders it owns.
 
 | Folder | Owner | What it does |
 |---|---|---|

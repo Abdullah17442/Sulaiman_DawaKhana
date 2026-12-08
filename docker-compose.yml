@@ -1,0 +1,105 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: generaldoctor-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-generaldoctor}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-generaldoctor}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  postgres-init:
+    image: postgres:16-alpine
+    container_name: generaldoctor-postgres-init
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        psql -h postgres -U ${POSTGRES_USER:-postgres} -d postgres -tc "SELECT 1 FROM pg_database WHERE datname = 'atlas_dev'" | grep -q 1 || psql -h postgres -U ${POSTGRES_USER:-postgres} -d postgres -c "CREATE DATABASE atlas_dev;"
+        psql -h postgres -U ${POSTGRES_USER:-postgres} -d atlas_dev -c "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;"
+
+  atlas:
+    image: arigaio/atlas:latest
+    container_name: generaldoctor-atlas
+    depends_on:
+      postgres-init:
+        condition: service_completed_successfully
+    working_dir: /workspace
+    volumes:
+      - ./atlas.hcl:/workspace/atlas.hcl:ro
+      - ./database:/workspace/database
+      - atlas_state:/state
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-generaldoctor}?sslmode=disable
+      ATLAS_DEV_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/atlas_dev?sslmode=disable
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        CURRENT_HASH=$$(cat /workspace/atlas.hcl /workspace/database/schema/*.sql | sha256sum | awk '{print $$1}')
+        if [ -f /state/local.sha256 ] && [ "$$(cat /state/local.sha256)" = "$$CURRENT_HASH" ]; then
+          echo "No local schema changes detected; skipping migration."
+          exit 0
+        fi
+        atlas schema apply --env local --auto-approve
+        printf '%s' "$$CURRENT_HASH" > /state/local.sha256
+
+  atlas-neon:
+    image: arigaio/atlas:latest
+    container_name: generaldoctor-atlas-neon
+    depends_on:
+      postgres-init:
+        condition: service_completed_successfully
+    working_dir: /workspace
+    volumes:
+      - ./atlas.hcl:/workspace/atlas.hcl:ro
+      - ./database:/workspace/database
+      - atlas_state:/state
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      ATLAS_DEV_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/atlas_dev?sslmode=disable
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ -z "$$DATABASE_URL" ]; then
+          echo "DATABASE_URL not set; skipping Neon schema sync."
+          exit 0
+        fi
+        CURRENT_HASH=$$( (cat /workspace/atlas.hcl /workspace/database/schema/*.sql; printf '%s' "$$DATABASE_URL") | sha256sum | awk '{print $$1}' )
+        if [ -f /state/neon.sha256 ] && [ "$$(cat /state/neon.sha256)" = "$$CURRENT_HASH" ]; then
+          echo "No Neon schema changes detected; skipping migration."
+          exit 0
+        fi
+        atlas schema apply --env neon_dev --auto-approve
+        printf '%s' "$$CURRENT_HASH" > /state/neon.sha256
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: test
+    container_name: generaldoctor-backend
+    depends_on:
+      atlas:
+        condition: service_completed_successfully
+      atlas-neon:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-generaldoctor}?sslmode=disable
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GENERALDOCTOR_GEMINI_MODEL: ${GENERALDOCTOR_GEMINI_MODEL:-gemini-2.5-flash}
+
+volumes:
+  pgdata:
+  atlas_state:

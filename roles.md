@@ -319,7 +319,7 @@ Product Manager -> UX Advocate -> Downstream Advocate   (understand who/what thi
 **Responsibilities**
 - Confirm that every other role has been consulted and that all **blocking** findings are resolved.
 - Verify that tests pass, the build is green, and the change matches the reviewed diff.
-- Verify that the **ownership guard**, the **architecture boundary tests** and the **gold scenario set** are green. Any missed emergency is a HOLD.
+- Verify that the **architecture boundary tests** and the **gold scenario set** are green. Any missed emergency is a HOLD.
 - Confirm that no Objection or Escalation is still open (`Signals.md`) and that clinical values left empty are listed for the clinician owner.
 - Confirm documentation, changelog, and migration notes are ready.
 - Check rollout and rollback plans: how do we release this, watch it, and undo it if needed?

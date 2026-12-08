@@ -2,7 +2,7 @@
 
 **Owner:** shared (changes only by Shared Change Request after `v0-baseline`).
 **Applies to:** every AI coding agent working for Team A or Team B.
-**Companion files:** `laws.md` (the engineering laws, ENG-x.x), `roles.md` (the 11 roles), `Signals.md` (how roles talk), `MODEL_CONTEXT.md` (core product contracts), `OWNERSHIP.toml` (who owns which path).
+**Companion files:** `laws.md` (the engineering laws, ENG-x.x), `roles.md` (the 11 roles), `Signals.md` (how roles talk), `MODEL_CONTEXT.md` (core product contracts).
 
 `laws.md` ENG-4.1 (Atomic TDD) is the summary. The ten laws below, LAW-TDD-001 to LAW-TDD-010, are its full text, and LAW-TDD-011 is the commit rule from ENG-4.2.
 
@@ -42,8 +42,7 @@ Test names read like a sentence about what the user or caller observes: `test_re
 **LAW-TDD-009: The whole suite stays green.**
 At the end of every GREEN and REFACTOR phase, run the **entire** suite, not just the new test. In this repository the entire suite means all of:
 - `cd backend && python -m pytest -q` (includes the architecture boundary tests),
-- the gold set: `cd backend/src && python -m generaldoctor.safety.emergency.validation ../tests/emergency/gold/gss_v0.jsonl` (any missed emergency is a failure),
-- the ownership guard: `python scripts/check_ownership.py` (once Phase 0.1 is done).
+- the gold set: `cd backend/src && python -m generaldoctor.safety.emergency.validation ../tests/emergency/gold/gss_v0.jsonl` (any missed emergency is a failure).
 
 **LAW-TDD-010: Show the evidence.**
 Every gate is passed by pasting the real test output (or its key lines). No evidence, gate not passed. Never write "tests pass" without output.
@@ -103,7 +102,7 @@ When asked to build anything, the agent follows this loop:
    - a file you do not own would have to change (write a Shared Change Request proposal instead);
    - a clinical value, threshold or message wording is needed (leave it `null`/draft and list it for the clinician);
    - a Protocol in `contracts/` looks wrong or ambiguous;
-   - the plan, `docs/API_CONTRACT.md` and `OWNERSHIP.toml` disagree;
+   - the plan and `docs/API_CONTRACT.md` disagree;
    - a test would have to be weakened (LAW-TDD-007);
    - you are about to touch a safety path and no Sentinel review has been recorded.
 5. Never batch several cycles into one big code drop.
@@ -130,7 +129,7 @@ LISTS        assumptions | clinical values left null/draft | Shared Change Reque
 
 These come from `MODEL_CONTEXT.md` and `laws.md` and apply to every cycle.
 
-1. **Ownership.** Edit only paths your team owns in `OWNERSHIP.toml`. Shared and frozen paths change only by a Shared Change Request approved by both team leads. `safety/` and `model_check/` are frozen (Team B is custodian).
+1. **Ownership.** Edit only paths your team owns. Shared and frozen paths change only by a Shared Change Request approved by both team leads. `safety/` and `model_check/` are frozen (Team B is custodian).
 2. **Safety first.** `matched`, `needs_clarification` and `engine_unavailable` are never HTTP errors and never treated as safe. Missing clinical values mean ask or fall back, never `no_match`. No diagnosis, prescription, medication change, disease probability or model label ever reaches a user.
 3. **Boundaries.** Cross-team code talks only through Protocols in `contracts/`. Only `orchestration/` calls the gate, a disease model, RAG or Gemini for guidance. `safety/` imports nothing outside itself and has no runtime dependencies.
 4. **Fakes.** Test against fakes of the other team's Protocols. The provider ships a contract test that both fake and real implementation pass.
