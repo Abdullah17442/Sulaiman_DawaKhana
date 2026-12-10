@@ -1,0 +1,18 @@
+import type { PredictionResult } from "@/types/api";
+
+export function PredictionCard({ prediction }: { prediction: PredictionResult }) {
+  return (
+    <article className="prediction-card" aria-label="Model result">
+      <h3>{prediction.model_type === "image" ? "Image model result" : "Text model result"}</h3>
+      <p><strong>Result:</strong> {prediction.prediction}</p>
+      {typeof prediction.confidence === "number" && (
+        <p><strong>Model confidence value:</strong> {prediction.confidence}</p>
+      )}
+      {prediction.guidance && <p>{prediction.guidance}</p>}
+      {prediction.model_type === "text" && (
+        <p className="medical-note">A negative result cannot rule out COVID-19. The prior evaluation missed about 40% of positive cases; those metrics have not been reproduced for this artifact.</p>
+      )}
+      <p className="medical-note">Research model output only. It is not a diagnosis or a substitute for professional care.</p>
+    </article>
+  );
+}

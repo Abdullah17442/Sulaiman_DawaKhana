@@ -1,0 +1,120 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { apiClient, ApiClientError } from "@/services/api-client";
+import type { ChatMessage, PredictionResult } from "@/types/api";
+import { ImageUpload } from "@/components/image-upload";
+import { MessageComposer } from "@/components/message-composer";
+import { MessageList } from "@/components/message-list";
+import { PredictionCard } from "@/components/prediction-card";
+
+const welcomeMessage: ChatMessage = {
+  message_id: "welcome",
+  role: "assistant",
+  message: "I can help you explore health information and explain model results. What would you like to ask?",
+  created_at: new Date(0).toISOString(),
+};
+
+export function ChatWorkspace({ conversationId: initialConversationId }: { conversationId?: string }) {
+  const router = useRouter();
+  const [conversationId, setConversationId] = useState(initialConversationId);
+  const [messages, setMessages] = useState<ChatMessage[]>(initialConversationId ? [] : [welcomeMessage]);
+  const [predictions, setPredictions] = useState<PredictionResult[]>([]);
+  const [loadedConversationId, setLoadedConversationId] = useState<string | null>(initialConversationId ? null : "");
+  const loadingHistory = Boolean(initialConversationId && loadedConversationId !== initialConversationId);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+
+  const sortedMessages = useMemo(
+    () => [...messages].sort((a, b) => a.created_at.localeCompare(b.created_at)),
+    [messages],
+  );
+
+  useEffect(() => {
+    if (!initialConversationId) return;
+    let active = true;
+    apiClient.getConversation(initialConversationId)
+      .then((conversation) => {
+        if (!active) return;
+        setConversationId(conversation.conversation_id);
+        setMessages(conversation.messages);
+        setPredictions(conversation.predictions ?? []);
+      })
+      .catch((cause: unknown) => {
+        if (active) setError(cause instanceof Error ? cause.message : "This conversation could not be loaded.");
+      })
+      .finally(() => { if (active) setLoadedConversationId(initialConversationId); });
+    return () => { active = false; };
+  }, [initialConversationId]);
+
+  const sendMessage = useCallback(async (message: string) => {
+    setSending(true);
+    setError("");
+    const optimistic: ChatMessage = {
+      message_id: `pending-${Date.now()}`,
+      role: "user",
+      message,
+      created_at: new Date().toISOString(),
+    };
+    setMessages((current) => [...current, optimistic]);
+    try {
+      const reply = await apiClient.sendMessage({
+        message,
+        conversation_id: conversationId,
+        prediction_id: predictions.at(-1)?.prediction_id,
+      });
+      setConversationId(reply.conversation_id);
+      setMessages((current) => [
+        ...current.filter((item) => item.message_id !== optimistic.message_id),
+        { ...optimistic, message_id: `user-${reply.message_id}` },
+        { message_id: reply.message_id, role: "assistant", message: reply.message, created_at: reply.created_at },
+      ]);
+      if (!initialConversationId) router.replace(`/chat/${encodeURIComponent(reply.conversation_id)}`);
+    } catch (cause: unknown) {
+      setMessages((current) => current.filter((item) => item.message_id !== optimistic.message_id));
+      setError(cause instanceof ApiClientError ? cause.message : "Your message could not be sent.");
+    } finally {
+      setSending(false);
+    }
+  }, [conversationId, initialConversationId, predictions, router]);
+
+  const uploadImage = useCallback(async (file: File) => {
+    setSending(true);
+    setError("");
+    try {
+      const result = await apiClient.predictImage(file, conversationId);
+      setPredictions((current) => [...current, result]);
+      if (result.conversation_id) {
+        setConversationId(result.conversation_id);
+        if (!initialConversationId) router.replace(`/chat/${encodeURIComponent(result.conversation_id)}`);
+      }
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : "The image could not be processed.");
+    } finally {
+      setSending(false);
+    }
+  }, [conversationId, initialConversationId, router]);
+
+  return (
+    <section className="chat-shell" aria-labelledby="chat-title">
+      <header className="chat-heading">
+        <span className="eyebrow">COVID-19 information</span>
+        <h1 id="chat-title">How can I help?</h1>
+        <p>Ask a question, or add an image to request a model result.</p>
+      </header>
+      <section className="chat-card" aria-label="Chat with health assistant">
+        <div className="chat-card-header">
+          <span className="assistant-avatar" aria-hidden="true">✳</span>
+          <div><strong>COVID-19 information assistant</strong><small>Replies may take a moment</small></div>
+        </div>
+        <MessageList messages={sortedMessages} loading={loadingHistory} />
+        {predictions.map((prediction) => <PredictionCard key={prediction.prediction_id} prediction={prediction} />)}
+        {error && <p className="error-banner" role="alert">{error}</p>}
+        <ImageUpload disabled={sending || loadingHistory} onUpload={uploadImage} />
+        <MessageComposer disabled={sending || loadingHistory} onSend={sendMessage} />
+      </section>
+      <p className="chat-footer">Do not use this assistant for emergencies. Contact your local emergency service if you need urgent help.</p>
+    </section>
+  );
+}
