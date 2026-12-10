@@ -1,4 +1,4 @@
-# MongoDB connection check
+# COVID-19 AI Chatbot backend
 
 From the project root, install the backend dependencies into the same Python
 interpreter selected in VS Code. For Python 3.13:
@@ -21,6 +21,15 @@ py -3.13 -m uvicorn backend.main:app --reload --env-file .env
 Open `http://127.0.0.1:8000/` or `http://127.0.0.1:8000/ping-db`. A successful
 connection returns HTTP 200 and `{"ok": true, "message": "Connection established"}`.
 Connection errors return HTTP 503.
+
+The API contract health endpoint is available at
+`http://127.0.0.1:8000/api/v1/health`.
+
+Initialize the MongoDB collections after setting `MONGODB_URI`:
+
+```powershell
+py -3.13 -m backend.database.setup
+```
 
 Run the unit tests with:
 
