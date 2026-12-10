@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiClient, ApiClientError } from "@/services/api-client";
+import { api as apiClient, ApiClientError } from "@/services";
 import type { ChatMessage, PredictionResult } from "@/types/api";
 import { ImageUpload } from "@/components/image-upload";
 import { MessageComposer } from "@/components/message-composer";

@@ -97,3 +97,5 @@ export const apiClient = {
     return request<HealthStatus>("/api/v1/health");
   },
 };
+
+export type ApiClient = typeof apiClient;

@@ -1,0 +1,134 @@
+/**
+ * In-memory stand-in for `apiClient`, seeded from the Phase 0 fixtures.
+ *
+ * It has the same methods and return types as the real client and throws the same
+ * `ApiClientError`s for the contract's error cases, so the UI can be built and tested
+ * before the FastAPI endpoints exist. State lives only in memory and resets on reload.
+ */
+import { phase0Fixtures } from "@/fixtures/phase0";
+import { ApiClientError, type ApiClient } from "@/services/api-client";
+import type { ChatMessage, Conversation, PredictionResult } from "@/types/api";
+
+type MockOptions = {
+  /** Simulated network delay in milliseconds. */
+  latencyMs?: number;
+};
+
+const MOCK_REPLY =
+  "This is a mock reply from the Phase 0 fixtures. The real assistant will explain model results " +
+  "and their limitations. Results are decision support, not a confirmed diagnosis.";
+
+export function createMockApiClient({ latencyMs = 400 }: MockOptions = {}): ApiClient {
+  const conversations = new Map<string, Conversation>();
+  const seeded = structuredClone(phase0Fixtures.conversation);
+  conversations.set(seeded.conversation_id, seeded);
+  let counter = 0;
+
+  const nextId = (prefix: string) => `${prefix}_mock_${++counter}`;
+  const now = () => new Date().toISOString();
+  const delay = () => new Promise<void>((resolve) => setTimeout(resolve, latencyMs));
+
+  function fail(status: number, code: string, message: string): never {
+    throw new ApiClientError(message, status, code, nextId("req"));
+  }
+
+  function find(conversationId: string): Conversation {
+    return conversations.get(conversationId) ?? fail(404, "NOT_FOUND", "This conversation could not be found.");
+  }
+
+  function findOrCreate(conversationId?: string): Conversation {
+    if (conversationId) return find(conversationId);
+    const conversation: Conversation = {
+      conversation_id: nextId("conv"),
+      created_at: now(),
+      messages: [],
+      predictions: [],
+    };
+    conversations.set(conversation.conversation_id, conversation);
+    return conversation;
+  }
+
+  function addPrediction(
+    template: PredictionResult,
+    conversationId: string | undefined,
+  ): PredictionResult {
+    const conversation = findOrCreate(conversationId);
+    const prediction: PredictionResult = {
+      ...template,
+      prediction_id: nextId(`pred_${template.model_type === "image" ? "img" : "txt"}`),
+      conversation_id: conversation.conversation_id,
+      created_at: now(),
+    };
+    conversation.predictions = [...(conversation.predictions ?? []), prediction];
+    return structuredClone(prediction);
+  }
+
+  return {
+    async sendMessage({ message, conversation_id, prediction_id }) {
+      await delay();
+      if (!message.trim()) fail(400, "VALIDATION_ERROR", "Enter a message before sending.");
+      const conversation = findOrCreate(conversation_id);
+      const user: ChatMessage = {
+        message_id: nextId("msg_user"),
+        role: "user",
+        message,
+        message_type: "text",
+        prediction_id: prediction_id ?? null,
+        created_at: now(),
+      };
+      const assistant: ChatMessage = {
+        message_id: nextId("msg_assistant"),
+        role: "assistant",
+        message: MOCK_REPLY,
+        message_type: "text",
+        prediction_id: prediction_id ?? null,
+        created_at: now(),
+      };
+      conversation.messages.push(user, assistant);
+      return {
+        conversation_id: conversation.conversation_id,
+        message_id: assistant.message_id,
+        role: "assistant",
+        message: assistant.message,
+        created_at: assistant.created_at,
+      };
+    },
+
+    async predictText({ text, conversation_id }) {
+      await delay();
+      if (!text.trim()) fail(400, "VALIDATION_ERROR", "Enter some text to analyze.");
+      return addPrediction(phase0Fixtures.textPrediction, conversation_id);
+    },
+
+    async predictImage(file, conversationId) {
+      await delay();
+      if (!file.type.startsWith("image/")) {
+        fail(415, "UNSUPPORTED_MEDIA_TYPE", "This file type is not supported. Choose an image.");
+      }
+      return addPrediction(phase0Fixtures.imagePrediction, conversationId);
+    },
+
+    async getHistory(conversationId) {
+      await delay();
+      const { conversation_id, messages } = find(conversationId);
+      return structuredClone({ conversation_id, messages });
+    },
+
+    async getConversation(conversationId) {
+      await delay();
+      return structuredClone(find(conversationId));
+    },
+
+    async deleteConversation(conversationId) {
+      await delay();
+      find(conversationId);
+      conversations.delete(conversationId);
+      return { conversation_id: conversationId, deleted: true };
+    },
+
+    async getHealth() {
+      await delay();
+      return structuredClone(phase0Fixtures.health);
+    },
+  };
+}
