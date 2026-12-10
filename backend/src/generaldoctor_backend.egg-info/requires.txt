@@ -1,0 +1,10 @@
+
+[dev]
+pytest>=8
+
+[llm]
+google-genai>=1.0
+
+[team-a]
+
+[team-b]
