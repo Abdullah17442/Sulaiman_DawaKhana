@@ -1,0 +1,60 @@
+export type ApiEnvelope<T> = { data: T };
+
+export type ApiErrorBody = {
+  error: {
+    code: string;
+    message: string;
+    details?: Array<{ field?: string; issue: string }>;
+    request_id?: string;
+  };
+};
+
+export type ChatRole = "user" | "assistant";
+export type MessageType = "text" | "prediction" | "guidance";
+export type PredictionInputType = "image" | "text";
+
+export type ChatMessage = {
+  message_id: string;
+  role: ChatRole;
+  message: string;
+  message_type?: MessageType;
+  prediction_id?: string | null;
+  created_at: string;
+};
+
+export type PredictionResult = {
+  prediction_id: string;
+  conversation_id: string | null;
+  model_type: PredictionInputType;
+  prediction: string;
+  confidence?: number | null;
+  guidance?: string | null;
+  created_at: string;
+};
+
+export type ChatReply = {
+  conversation_id: string;
+  message_id: string;
+  role: "assistant";
+  message: string;
+  created_at: string;
+};
+
+export type Conversation = {
+  conversation_id: string;
+  created_at?: string;
+  messages: ChatMessage[];
+  predictions?: PredictionResult[];
+};
+
+export type History = {
+  conversation_id: string;
+  messages: ChatMessage[];
+};
+
+export type DeleteConversationResult = {
+  conversation_id: string;
+  deleted: boolean;
+};
+
+export type HealthStatus = { status: string; service: string };
