@@ -83,6 +83,7 @@ h1, h2, h3 { font-family: Manrope, "DM Sans", sans-serif; }
 .chat-heading { margin-bottom: 25px; text-align: center; }
 .chat-heading h1 { margin: 10px 0; font-size: clamp(28px, 4vw, 42px); letter-spacing: -.06em; }
 .chat-heading p { color: var(--muted); font-size: 13px; }
+.chat-heading .demo-notice { display: inline-block; margin: 4px 0 0; padding: 7px 13px; color: #7a5a1c; background: #fff4dc; border: 1px solid #f0dfbd; border-radius: 999px; font-size: 12px; font-weight: 700; }
 .chat-card { display: flex; flex: 1; flex-direction: column; min-height: 420px; overflow: hidden; background: rgb(255 255 255 / 85%); border: 1px solid var(--line); border-radius: 25px; box-shadow: var(--shadow); }
 .chat-card-header { display: flex; align-items: center; gap: 12px; padding: 17px 20px; border-bottom: 1px solid #edf1ed; }
 .assistant-avatar { display: grid; width: 38px; height: 38px; place-items: center; color: white; background: var(--green); border-radius: 13px; }

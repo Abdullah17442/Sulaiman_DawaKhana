@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { api as apiClient, ApiClientError } from "@/services";
+import { api as apiClient, ApiClientError, isMockApi } from "@/services";
 import { describeError } from "@/services/error-message";
 import type { ChatMessage, PredictionResult } from "@/types/api";
 import { ImageUpload } from "@/components/image-upload";
@@ -110,6 +110,9 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
         <span className="eyebrow">COVID-19 information</span>
         <h1 id="chat-title">How can I help?</h1>
         <p>Ask a question, or add an image to request a model result.</p>
+        {isMockApi && (
+          <p className="demo-notice">Demo mode: replies and model results are sample data, not real predictions.</p>
+        )}
       </header>
       <div className="chat-layout">
         <section className="chat-card" aria-label="Chat with health assistant">

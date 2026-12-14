@@ -8,12 +8,12 @@ import { createMockApiClient } from "@/services/mock-api-client";
 
 // The workspace talks to whichever client `@/services` exports; tests swap in the
 // in-memory Phase 0 mock (no backend) and override single methods where needed.
-const holder = vi.hoisted(() => ({ api: undefined as unknown as ApiClient }));
+const holder = vi.hoisted(() => ({ api: undefined as unknown as ApiClient, demo: false }));
 
 vi.mock("@/services", async () => {
   const { ApiClientError } = await import("@/services/api-client");
   const api = new Proxy({}, { get: (_target, key) => holder.api[key as keyof ApiClient] });
-  return { api, ApiClientError, isMockApi: true };
+  return { api, ApiClientError, get isMockApi() { return holder.demo; } };
 });
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
@@ -22,6 +22,7 @@ const never = () => new Promise<never>(() => {});
 
 beforeEach(() => {
   holder.api = createMockApiClient({ latencyMs: 0 });
+  holder.demo = false;
 });
 
 async function typeMessage(text: string) {
@@ -86,5 +87,16 @@ describe("ChatWorkspace", () => {
 
     const panel = screen.getByRole("region", { name: "Model results" });
     expect(await within(panel).findByText("Image model result")).toBeTruthy();
+  });
+
+  it("warns that results are sample data only when running on mock data", () => {
+    const notice = "Demo mode: replies and model results are sample data, not real predictions.";
+    const { unmount } = render(<ChatWorkspace />);
+    expect(screen.queryByText(notice)).toBeNull();
+    unmount();
+
+    holder.demo = true;
+    render(<ChatWorkspace />);
+    expect(screen.getByText(notice)).toBeTruthy();
   });
 });
