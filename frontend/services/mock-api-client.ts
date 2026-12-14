@@ -34,7 +34,7 @@ export function createMockApiClient({ latencyMs = 400 }: MockOptions = {}): ApiC
 
   /** Mirrors the backend's Pydantic rule: Field(min_length=1, max_length=4000). */
   function requireText(_field: string, value: string) {
-    if (value.length === 0) fail(422, "SCHEMA_VALIDATION_ERROR", "The request could not be processed.");
+    if (value.length === 0 || value.length > 4000) fail(422, "SCHEMA_VALIDATION_ERROR", "The request could not be processed.");
   }
 
   function find(conversationId: string): Conversation {

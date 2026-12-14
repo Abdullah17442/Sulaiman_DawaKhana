@@ -80,6 +80,10 @@ describe("sendMessage", () => {
     await expectApiError(client().sendMessage({ message: "" }), 422, "SCHEMA_VALIDATION_ERROR");
   });
 
+  it("rejects a message over 4,000 characters with SCHEMA_VALIDATION_ERROR", async () => {
+    await expectApiError(client().sendMessage({ message: "a".repeat(4001) }), 422, "SCHEMA_VALIDATION_ERROR");
+  });
+
   it("returns NOT_FOUND for an unknown conversation", async () => {
     await expectApiError(
       client().sendMessage({ message: "Hi", conversation_id: "conv_missing" }),
@@ -120,6 +124,10 @@ describe("predictText", () => {
 
   it("rejects empty text with SCHEMA_VALIDATION_ERROR", async () => {
     await expectApiError(client().predictText({ text: "" }), 422, "SCHEMA_VALIDATION_ERROR");
+  });
+
+  it("rejects text over 4,000 characters with SCHEMA_VALIDATION_ERROR", async () => {
+    await expectApiError(client().predictText({ text: "a".repeat(4001) }), 422, "SCHEMA_VALIDATION_ERROR");
   });
 });
 
