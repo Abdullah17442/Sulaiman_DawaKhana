@@ -6,4 +6,8 @@ describe("deploymentEnvProblem", () => {
     expect(deploymentEnvProblem({ NEXT_PUBLIC_USE_MOCK_API: "false" }))
       .toBe("Set NEXT_PUBLIC_API_BASE_URL to the FastAPI origin, or set NEXT_PUBLIC_USE_MOCK_API=true for a demo deploy.");
   });
+
+  it("accepts a demo deploy that runs on mock data", () => {
+    expect(deploymentEnvProblem({ NEXT_PUBLIC_USE_MOCK_API: "true" })).toBeNull();
+  });
 });
