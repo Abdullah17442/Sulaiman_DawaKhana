@@ -113,6 +113,10 @@ describe("predictImage", () => {
   it("rejects non-image files with UNSUPPORTED_MEDIA_TYPE", async () => {
     await expectApiError(client().predictImage(imageFile("text/plain")), 415, "UNSUPPORTED_MEDIA_TYPE");
   });
+
+  it("rejects image types other than JPEG, PNG and WebP with UNSUPPORTED_MEDIA_TYPE", async () => {
+    await expectApiError(client().predictImage(imageFile("image/gif")), 415, "UNSUPPORTED_MEDIA_TYPE");
+  });
 });
 
 describe("predictText", () => {

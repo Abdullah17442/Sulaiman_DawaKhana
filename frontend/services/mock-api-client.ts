@@ -14,6 +14,9 @@ type MockOptions = {
   latencyMs?: number;
 };
 
+/** Mirrors backend/api/predict.py. */
+const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
 const MOCK_REPLY =
   "This is a mock reply from the Phase 0 fixtures. The real assistant will explain model results " +
   "and their limitations. Results are decision support, not a confirmed diagnosis.";
@@ -107,8 +110,8 @@ export function createMockApiClient({ latencyMs = 400 }: MockOptions = {}): ApiC
 
     async predictImage(file, conversationId) {
       await delay();
-      if (!file.type.startsWith("image/")) {
-        fail(415, "UNSUPPORTED_MEDIA_TYPE", "This file type is not supported. Choose an image.");
+      if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
+        fail(415, "UNSUPPORTED_MEDIA_TYPE", "Only JPEG, PNG, and WebP images are supported.");
       }
       return addPrediction(phase0Fixtures.imagePrediction, conversationId);
     },
