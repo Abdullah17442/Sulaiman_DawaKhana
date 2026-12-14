@@ -1,4 +1,4 @@
-﻿# Next.js frontend
+# Next.js frontend
 
 The frontend uses the App Router and calls the FastAPI service through `services/api-client.ts`. It does not connect to MongoDB or load model files. Until each FastAPI endpoint is available, the corresponding UI action will show a service error.
 
@@ -21,7 +21,7 @@ Run `npm test` for the service and component tests.
 ## Deploy to Vercel
 
 1. Import the GitHub repository in Vercel and set **Root Directory** to `frontend`. Vercel detects Next.js; leave the build and install commands at their defaults.
-2. Under **Settings â†’ Environment Variables**, set one of these, for Production and Preview:
+2. Under **Settings → Environment Variables**, set one of these, for Production and Preview:
    - **Demo deploy (no backend yet):** `NEXT_PUBLIC_USE_MOCK_API=true`. The chat page shows a "Demo mode" notice, because replies and model results are sample data.
    - **Real backend:** `NEXT_PUBLIC_USE_MOCK_API=false` and `NEXT_PUBLIC_API_BASE_URL=https://<your FastAPI host>`. The backend must allow the Vercel domain in its CORS settings.
 3. Deploy. Vercel runs the `vercel-build` script: lint, type check and tests, then `next build`. A failing check stops the deploy.
@@ -32,8 +32,8 @@ Every page is served with basic security headers; see `next.config.ts`.
 
 ## Routes
 
-- `/` â€” landing page
-- `/chat` â€” start a conversation
-- `/chat/[id]` â€” load and continue a conversation
+- `/` — landing page
+- `/chat` — start a conversation
+- `/chat/[id]` — load and continue a conversation
 
 Run `npm run lint` for ESLint and `npm run typecheck` for TypeScript checks.
