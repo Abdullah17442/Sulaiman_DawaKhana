@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { api as apiClient, ApiClientError } from "@/services";
+import { api as apiClient, ApiClientError, isMockApi } from "@/services";
+import { describeError } from "@/services/error-message";
 import type { ChatMessage, PredictionResult } from "@/types/api";
 import { ImageUpload } from "@/components/image-upload";
 import { MessageComposer } from "@/components/message-composer";
 import { MessageList } from "@/components/message-list";
-import { PredictionCard } from "@/components/prediction-card";
+import { ResultsPanel } from "@/components/results-panel";
 
 const welcomeMessage: ChatMessage = {
   message_id: "welcome",
@@ -16,6 +18,12 @@ const welcomeMessage: ChatMessage = {
   created_at: new Date(0).toISOString(),
 };
 
+const followUpQuestions = [
+  "Can you explain this result?",
+  "What should I do next?",
+  "What are the limitations of this result?",
+];
+
 export function ChatWorkspace({ conversationId: initialConversationId }: { conversationId?: string }) {
   const router = useRouter();
   const [conversationId, setConversationId] = useState(initialConversationId);
@@ -23,8 +31,10 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
   const [predictions, setPredictions] = useState<PredictionResult[]>([]);
   const [loadedConversationId, setLoadedConversationId] = useState<string | null>(initialConversationId ? null : "");
   const loadingHistory = Boolean(initialConversationId && loadedConversationId !== initialConversationId);
-  const [sending, setSending] = useState(false);
+  const [pending, setPending] = useState<"reply" | "image" | null>(null);
+  const busy = pending !== null || loadingHistory;
   const [error, setError] = useState("");
+  const [notFound, setNotFound] = useState(false);
 
   const sortedMessages = useMemo(
     () => [...messages].sort((a, b) => a.created_at.localeCompare(b.created_at)),
@@ -42,14 +52,16 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
         setPredictions(conversation.predictions ?? []);
       })
       .catch((cause: unknown) => {
-        if (active) setError(cause instanceof Error ? cause.message : "This conversation could not be loaded.");
+        if (!active) return;
+        setError(describeError(cause, "This conversation could not be loaded."));
+        setNotFound(cause instanceof ApiClientError && cause.status === 404);
       })
       .finally(() => { if (active) setLoadedConversationId(initialConversationId); });
     return () => { active = false; };
   }, [initialConversationId]);
 
   const sendMessage = useCallback(async (message: string) => {
-    setSending(true);
+    setPending("reply");
     setError("");
     const optimistic: ChatMessage = {
       message_id: `pending-${Date.now()}`,
@@ -71,16 +83,18 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
         { message_id: reply.message_id, role: "assistant", message: reply.message, created_at: reply.created_at },
       ]);
       if (!initialConversationId) router.replace(`/chat/${encodeURIComponent(reply.conversation_id)}`);
+      return true;
     } catch (cause: unknown) {
       setMessages((current) => current.filter((item) => item.message_id !== optimistic.message_id));
-      setError(cause instanceof ApiClientError ? cause.message : "Your message could not be sent.");
+      setError(describeError(cause, "Your message could not be sent."));
+      return false;
     } finally {
-      setSending(false);
+      setPending(null);
     }
   }, [conversationId, initialConversationId, predictions, router]);
 
   const uploadImage = useCallback(async (file: File) => {
-    setSending(true);
+    setPending("image");
     setError("");
     try {
       const result = await apiClient.predictImage(file, conversationId);
@@ -90,9 +104,9 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
         if (!initialConversationId) router.replace(`/chat/${encodeURIComponent(result.conversation_id)}`);
       }
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "The image could not be processed.");
+      setError(describeError(cause, "The image could not be processed."));
     } finally {
-      setSending(false);
+      setPending(null);
     }
   }, [conversationId, initialConversationId, router]);
 
@@ -102,18 +116,51 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
         <span className="eyebrow">COVID-19 information</span>
         <h1 id="chat-title">How can I help?</h1>
         <p>Ask a question, or add an image to request a model result.</p>
+        {isMockApi && (
+          <p className="demo-notice">Demo mode: replies and model results are sample data, not real predictions.</p>
+        )}
       </header>
-      <section className="chat-card" aria-label="Chat with health assistant">
-        <div className="chat-card-header">
-          <span className="assistant-avatar" aria-hidden="true">✳</span>
-          <div><strong>COVID-19 information assistant</strong><small>Replies may take a moment</small></div>
-        </div>
-        <MessageList messages={sortedMessages} loading={loadingHistory} />
-        {predictions.map((prediction) => <PredictionCard key={prediction.prediction_id} prediction={prediction} />)}
-        {error && <p className="error-banner" role="alert">{error}</p>}
-        <ImageUpload disabled={sending || loadingHistory} onUpload={uploadImage} />
-        <MessageComposer disabled={sending || loadingHistory} onSend={sendMessage} />
-      </section>
+      <div className="chat-layout">
+        <section className="chat-card" aria-label="Chat with health assistant">
+          <div className="chat-card-header">
+            <span className="assistant-avatar" aria-hidden="true">✳</span>
+            <div><strong>COVID-19 information assistant</strong><small>Replies may take a moment</small></div>
+          </div>
+          <MessageList messages={sortedMessages} loading={loadingHistory} />
+          {!loadingHistory && predictions.length > 0 && (
+            <section className="follow-up-questions" aria-labelledby="follow-up-title">
+              <h2 id="follow-up-title">Ask a follow-up</h2>
+              <div className="follow-up-options">
+                {followUpQuestions.map((question) => (
+                  <button
+                    key={question}
+                    type="button"
+                    disabled={busy || notFound}
+                    onClick={() => { void sendMessage(question); }}
+                  >
+                    {question}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+          {pending && (
+            <p className="activity-indicator" role="status">
+              {pending === "reply" ? "Assistant is replying…" : "Analyzing image…"}
+            </p>
+          )}
+          {error && (
+            <div className="error-banner">
+              <p role="alert">{error}</p>
+              {notFound && <Link href="/chat">Start a new conversation</Link>}
+              <button type="button" aria-label="Dismiss error" onClick={() => setError("")}>×</button>
+            </div>
+          )}
+          <ImageUpload disabled={busy || notFound} onUpload={uploadImage} />
+          <MessageComposer disabled={busy || notFound} onSend={sendMessage} />
+        </section>
+        <ResultsPanel predictions={predictions} />
+      </div>
       <p className="chat-footer">Do not use this assistant for emergencies. Contact your local emergency service if you need urgent help.</p>
     </section>
   );

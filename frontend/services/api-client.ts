@@ -1,6 +1,7 @@
 import type {
   ApiEnvelope,
   ApiErrorBody,
+  ApiErrorDetail,
   ChatReply,
   Conversation,
   DeleteConversationResult,
@@ -17,6 +18,7 @@ export class ApiClientError extends Error {
     public readonly status: number,
     public readonly code?: string,
     public readonly requestId?: string,
+    public readonly details: ApiErrorDetail[] = [],
   ) {
     super(message);
     this.name = "ApiClientError";
@@ -47,6 +49,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       response.status,
       error?.error?.code,
       error?.error?.request_id,
+      error?.error?.details ?? [],
     );
   }
 

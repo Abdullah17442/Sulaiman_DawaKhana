@@ -7,12 +7,17 @@
  */
 import { phase0Fixtures } from "@/fixtures/phase0";
 import { ApiClientError, type ApiClient } from "@/services/api-client";
-import type { ChatMessage, Conversation, PredictionResult } from "@/types/api";
+import type { ApiErrorDetail, ChatMessage, Conversation, PredictionResult } from "@/types/api";
 
 type MockOptions = {
   /** Simulated network delay in milliseconds. */
   latencyMs?: number;
 };
+
+/** Mirrors backend/api/predict.py. */
+const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+/** Mirrors the backend's default MAX_IMAGE_SIZE_BYTES. */
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 const MOCK_REPLY =
   "This is a mock reply from the Phase 0 fixtures. The real assistant will explain model results " +
@@ -28,8 +33,30 @@ export function createMockApiClient({ latencyMs = 400 }: MockOptions = {}): ApiC
   const now = () => new Date().toISOString();
   const delay = () => new Promise<void>((resolve) => setTimeout(resolve, latencyMs));
 
-  function fail(status: number, code: string, message: string): never {
-    throw new ApiClientError(message, status, code, nextId("req"));
+  function fail(status: number, code: string, message: string, details: ApiErrorDetail[] = []): never {
+    throw new ApiClientError(message, status, code, nextId("req"), details);
+  }
+
+  /** Mirrors the backend's Pydantic rule, Field(min_length=1, max_length=4000), and its wording. */
+  function requireText(field: string, value: string) {
+    const issue = value.length === 0
+      ? "String should have at least 1 character"
+      : value.length > 4000 ? "String should have at most 4000 characters" : null;
+    if (issue) fail(422, "SCHEMA_VALIDATION_ERROR", "The request could not be processed.", [{ field, issue }]);
+  }
+
+  /**
+   * A mock assistant reply. Following API-Contract.md §5.3, it restates a referenced
+   * prediction unchanged and never presents it as a diagnosis.
+   */
+  function replyTo(conversation: Conversation, predictionId?: string): string {
+    const prediction = conversation.predictions?.find((item) => item.prediction_id === predictionId);
+    if (!prediction) return MOCK_REPLY;
+    return (
+      `The ${prediction.model_type} model's recorded result is "${prediction.prediction}". ` +
+      "This is decision support from a research model, not a confirmed diagnosis. " +
+      "Please discuss it with a healthcare professional. (Mock reply from the Phase 0 fixtures.)"
+    );
   }
 
   function find(conversationId: string): Conversation {
@@ -66,7 +93,7 @@ export function createMockApiClient({ latencyMs = 400 }: MockOptions = {}): ApiC
   return {
     async sendMessage({ message, conversation_id, prediction_id }) {
       await delay();
-      if (!message.trim()) fail(400, "VALIDATION_ERROR", "Enter a message before sending.");
+      requireText("message", message);
       const conversation = findOrCreate(conversation_id);
       const user: ChatMessage = {
         message_id: nextId("msg_user"),
@@ -79,7 +106,7 @@ export function createMockApiClient({ latencyMs = 400 }: MockOptions = {}): ApiC
       const assistant: ChatMessage = {
         message_id: nextId("msg_assistant"),
         role: "assistant",
-        message: MOCK_REPLY,
+        message: replyTo(conversation, prediction_id),
         message_type: "text",
         prediction_id: prediction_id ?? null,
         created_at: now(),
@@ -96,14 +123,17 @@ export function createMockApiClient({ latencyMs = 400 }: MockOptions = {}): ApiC
 
     async predictText({ text, conversation_id }) {
       await delay();
-      if (!text.trim()) fail(400, "VALIDATION_ERROR", "Enter some text to analyze.");
+      requireText("text", text);
       return addPrediction(phase0Fixtures.textPrediction, conversation_id);
     },
 
     async predictImage(file, conversationId) {
       await delay();
-      if (!file.type.startsWith("image/")) {
-        fail(415, "UNSUPPORTED_MEDIA_TYPE", "This file type is not supported. Choose an image.");
+      if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
+        fail(415, "UNSUPPORTED_MEDIA_TYPE", "Only JPEG, PNG, and WebP images are supported.");
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        fail(413, "FILE_TOO_LARGE", "The uploaded image exceeds the maximum allowed size.");
       }
       return addPrediction(phase0Fixtures.imagePrediction, conversationId);
     },

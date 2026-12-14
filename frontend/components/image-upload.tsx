@@ -2,6 +2,11 @@
 
 import { useRef, useState } from "react";
 
+/** Mirrors the image types the prediction service accepts. */
+const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
+/** Mirrors the prediction service's default MAX_IMAGE_SIZE_BYTES. */
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
 export function ImageUpload({
   disabled,
   onUpload,
@@ -16,8 +21,12 @@ export function ImageUpload({
   async function selectFile(file?: File) {
     setIssue("");
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setIssue("Choose an image file.");
+    if (!ACCEPTED_TYPES.includes(file.type)) {
+      setIssue("Choose a JPEG, PNG or WebP image.");
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      setIssue("Choose an image smaller than 10 MB.");
       return;
     }
     setFileName(file.name);
@@ -29,7 +38,7 @@ export function ImageUpload({
       <input
         ref={inputRef}
         type="file"
-        accept="image/*"
+        accept={ACCEPTED_TYPES.join(",")}
         aria-label="Choose an image to analyze"
         disabled={disabled}
         onChange={(event) => {
@@ -40,7 +49,9 @@ export function ImageUpload({
       <button type="button" disabled={disabled} onClick={() => inputRef.current?.click()}>
         + Add image
       </button>
-      <span>{issue || fileName || "Image type and size are checked by the service"}</span>
+      {issue
+        ? <span className="upload-issue" role="alert">{issue}</span>
+        : <span>{fileName || "JPEG, PNG or WebP"}</span>}
     </div>
   );
 }
