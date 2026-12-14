@@ -6,6 +6,11 @@ type Env = Record<string, string | undefined>;
  */
 export function deploymentEnvProblem(env: Env): string | null {
   if (env.NEXT_PUBLIC_USE_MOCK_API === "true") return null;
-  if (env.NEXT_PUBLIC_API_BASE_URL) return null;
+  const apiUrl = env.NEXT_PUBLIC_API_BASE_URL;
+  if (apiUrl) {
+    return apiUrl.startsWith("https://")
+      ? null
+      : "NEXT_PUBLIC_API_BASE_URL must start with https:// on a hosted deploy.";
+  }
   return "Set NEXT_PUBLIC_API_BASE_URL to the FastAPI origin, or set NEXT_PUBLIC_USE_MOCK_API=true for a demo deploy.";
 }

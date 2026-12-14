@@ -14,4 +14,9 @@ describe("deploymentEnvProblem", () => {
   it("accepts a real-API deploy with an HTTPS API URL", () => {
     expect(deploymentEnvProblem({ NEXT_PUBLIC_API_BASE_URL: "https://api.example.org" })).toBeNull();
   });
+
+  it("rejects an HTTP API URL, which browsers block from an HTTPS page", () => {
+    expect(deploymentEnvProblem({ NEXT_PUBLIC_API_BASE_URL: "http://127.0.0.1:8000" }))
+      .toBe("NEXT_PUBLIC_API_BASE_URL must start with https:// on a hosted deploy.");
+  });
 });
