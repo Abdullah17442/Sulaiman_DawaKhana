@@ -1,10 +1,12 @@
 export type ApiEnvelope<T> = { data: T };
 
+export type ApiErrorDetail = { field?: string | null; issue: string };
+
 export type ApiErrorBody = {
   error: {
     code: string;
     message: string;
-    details?: Array<{ field?: string; issue: string }>;
+    details?: ApiErrorDetail[];
     request_id?: string;
   };
 };

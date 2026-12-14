@@ -80,6 +80,13 @@ describe("sendMessage", () => {
     await expectApiError(client().sendMessage({ message: "" }), 422, "SCHEMA_VALIDATION_ERROR");
   });
 
+  it("names the invalid field and the problem in the error details", async () => {
+    const error = await client().sendMessage({ message: "" }).catch((cause: unknown) => cause);
+    expect(error).toMatchObject({
+      details: [{ field: "message", issue: "String should have at least 1 character" }],
+    });
+  });
+
   it("rejects a message over 4,000 characters with SCHEMA_VALIDATION_ERROR", async () => {
     await expectApiError(client().sendMessage({ message: "a".repeat(4001) }), 422, "SCHEMA_VALIDATION_ERROR");
   });

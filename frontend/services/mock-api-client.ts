@@ -7,7 +7,7 @@
  */
 import { phase0Fixtures } from "@/fixtures/phase0";
 import { ApiClientError, type ApiClient } from "@/services/api-client";
-import type { ChatMessage, Conversation, PredictionResult } from "@/types/api";
+import type { ApiErrorDetail, ChatMessage, Conversation, PredictionResult } from "@/types/api";
 
 type MockOptions = {
   /** Simulated network delay in milliseconds. */
@@ -33,13 +33,16 @@ export function createMockApiClient({ latencyMs = 400 }: MockOptions = {}): ApiC
   const now = () => new Date().toISOString();
   const delay = () => new Promise<void>((resolve) => setTimeout(resolve, latencyMs));
 
-  function fail(status: number, code: string, message: string): never {
-    throw new ApiClientError(message, status, code, nextId("req"));
+  function fail(status: number, code: string, message: string, details: ApiErrorDetail[] = []): never {
+    throw new ApiClientError(message, status, code, nextId("req"), details);
   }
 
-  /** Mirrors the backend's Pydantic rule: Field(min_length=1, max_length=4000). */
-  function requireText(_field: string, value: string) {
-    if (value.length === 0 || value.length > 4000) fail(422, "SCHEMA_VALIDATION_ERROR", "The request could not be processed.");
+  /** Mirrors the backend's Pydantic rule, Field(min_length=1, max_length=4000), and its wording. */
+  function requireText(field: string, value: string) {
+    const issue = value.length === 0
+      ? "String should have at least 1 character"
+      : value.length > 4000 ? "String should have at most 4000 characters" : null;
+    if (issue) fail(422, "SCHEMA_VALIDATION_ERROR", "The request could not be processed.", [{ field, issue }]);
   }
 
   function find(conversationId: string): Conversation {
