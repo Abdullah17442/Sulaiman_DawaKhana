@@ -69,4 +69,11 @@ describe("ChatWorkspace", () => {
 
     expect(screen.queryByRole("alert")).toBeNull();
   });
+
+  it("offers a new conversation when the requested one does not exist", async () => {
+    render(<ChatWorkspace conversationId="conv_missing" />);
+
+    const link = await screen.findByRole("link", { name: "Start a new conversation" });
+    expect(link.getAttribute("href")).toBe("/chat");
+  });
 });

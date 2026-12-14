@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { api as apiClient } from "@/services";
+import { api as apiClient, ApiClientError } from "@/services";
 import { describeError } from "@/services/error-message";
 import type { ChatMessage, PredictionResult } from "@/types/api";
 import { ImageUpload } from "@/components/image-upload";
@@ -27,6 +28,7 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
   const [pending, setPending] = useState<"reply" | "image" | null>(null);
   const busy = pending !== null || loadingHistory;
   const [error, setError] = useState("");
+  const [notFound, setNotFound] = useState(false);
 
   const sortedMessages = useMemo(
     () => [...messages].sort((a, b) => a.created_at.localeCompare(b.created_at)),
@@ -44,7 +46,9 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
         setPredictions(conversation.predictions ?? []);
       })
       .catch((cause: unknown) => {
-        if (active) setError(describeError(cause, "This conversation could not be loaded."));
+        if (!active) return;
+        setError(describeError(cause, "This conversation could not be loaded."));
+        setNotFound(cause instanceof ApiClientError && cause.status === 404);
       })
       .finally(() => { if (active) setLoadedConversationId(initialConversationId); });
     return () => { active = false; };
@@ -122,6 +126,7 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
         {error && (
           <div className="error-banner">
             <p role="alert">{error}</p>
+            {notFound && <Link href="/chat">Start a new conversation</Link>}
             <button type="button" aria-label="Dismiss error" onClick={() => setError("")}>×</button>
           </div>
         )}
