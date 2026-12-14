@@ -111,6 +111,7 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
           <div><strong>COVID-19 information assistant</strong><small>Replies may take a moment</small></div>
         </div>
         <MessageList messages={sortedMessages} loading={loadingHistory} />
+        {sending && <p className="activity-indicator" role="status">Assistant is replying…</p>}
         {predictions.map((prediction) => <PredictionCard key={prediction.prediction_id} prediction={prediction} />)}
         {error && <p className="error-banner" role="alert">{error}</p>}
         <ImageUpload disabled={sending || loadingHistory} onUpload={uploadImage} />

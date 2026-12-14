@@ -1,0 +1,41 @@
+// @vitest-environment jsdom
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ChatWorkspace } from "@/components/chat-workspace";
+import type { ApiClient } from "@/services/api-client";
+import { createMockApiClient } from "@/services/mock-api-client";
+
+// The workspace talks to whichever client `@/services` exports; tests swap in the
+// in-memory Phase 0 mock (no backend) and override single methods where needed.
+const holder = vi.hoisted(() => ({ api: undefined as unknown as ApiClient }));
+
+vi.mock("@/services", async () => {
+  const { ApiClientError } = await import("@/services/api-client");
+  const api = new Proxy({}, { get: (_target, key) => holder.api[key as keyof ApiClient] });
+  return { api, ApiClientError, isMockApi: true };
+});
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+
+const never = () => new Promise<never>(() => {});
+
+beforeEach(() => {
+  holder.api = createMockApiClient({ latencyMs: 0 });
+});
+
+async function typeMessage(text: string) {
+  const user = userEvent.setup();
+  await user.type(screen.getByRole("textbox", { name: "Your message" }), `${text}{Enter}`);
+  return user;
+}
+
+describe("ChatWorkspace", () => {
+  it("shows that the assistant is replying while the reply is pending", async () => {
+    holder.api.sendMessage = never;
+    render(<ChatWorkspace />);
+    await typeMessage("Is fever a symptom?");
+
+    expect(screen.getByRole("status").textContent).toBe("Assistant is replying…");
+  });
+});
