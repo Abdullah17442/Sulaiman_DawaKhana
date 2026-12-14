@@ -38,6 +38,22 @@ describe("Phase 0 fixtures", () => {
   });
 });
 
+describe("response shapes (API-Contract.md §5)", () => {
+  const PREDICTION_KEYS = ["confidence", "conversation_id", "created_at", "guidance", "model_type", "prediction", "prediction_id"];
+
+  it("returns a chat reply with exactly the contract's fields", async () => {
+    const reply = await client().sendMessage({ message: "Hello" });
+    expect(Object.keys(reply).sort()).toEqual(["conversation_id", "created_at", "message", "message_id", "role"]);
+    expect(Number.isNaN(Date.parse(reply.created_at))).toBe(false);
+  });
+
+  it("returns image and text predictions with exactly the contract's fields", async () => {
+    const api = client();
+    expect(Object.keys(await api.predictImage(imageFile())).sort()).toEqual(PREDICTION_KEYS);
+    expect(Object.keys(await api.predictText({ text: "Fever" })).sort()).toEqual(PREDICTION_KEYS);
+  });
+});
+
 describe("sendMessage", () => {
   it("starts a new conversation when no conversation_id is given", async () => {
     const api = client();
