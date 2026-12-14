@@ -1,4 +1,11 @@
 import type { NextConfig } from "next";
+import { deploymentEnvProblem } from "./deployment-env";
+
+// On Vercel, refuse to build a site whose browser code could not reach its API.
+if (process.env.VERCEL === "1") {
+  const problem = deploymentEnvProblem(process.env);
+  if (problem) throw new Error(`Deployment settings: ${problem}`);
+}
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
