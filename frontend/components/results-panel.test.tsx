@@ -2,6 +2,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ResultsPanel } from "@/components/results-panel";
+import { phase0Fixtures } from "@/fixtures/phase0";
 
 describe("ResultsPanel", () => {
   it("says there are no results before any model has run", () => {
@@ -9,5 +10,13 @@ describe("ResultsPanel", () => {
 
     const panel = screen.getByRole("region", { name: "Model results" });
     expect(within(panel).getByText("No model results yet")).toBeTruthy();
+  });
+
+  it("lists results with the newest first", () => {
+    const { imagePrediction, textPrediction } = phase0Fixtures; // image 08:30, text 08:35
+    render(<ResultsPanel predictions={[imagePrediction, textPrediction]} />);
+
+    const titles = screen.getAllByRole("article").map((card) => within(card).getByRole("heading").textContent);
+    expect(titles).toEqual(["Text model result", "Image model result"]);
   });
 });
