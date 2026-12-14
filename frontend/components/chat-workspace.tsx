@@ -9,7 +9,7 @@ import type { ChatMessage, PredictionResult } from "@/types/api";
 import { ImageUpload } from "@/components/image-upload";
 import { MessageComposer } from "@/components/message-composer";
 import { MessageList } from "@/components/message-list";
-import { PredictionCard } from "@/components/prediction-card";
+import { ResultsPanel } from "@/components/results-panel";
 
 const welcomeMessage: ChatMessage = {
   message_id: "welcome",
@@ -111,28 +111,30 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
         <h1 id="chat-title">How can I help?</h1>
         <p>Ask a question, or add an image to request a model result.</p>
       </header>
-      <section className="chat-card" aria-label="Chat with health assistant">
-        <div className="chat-card-header">
-          <span className="assistant-avatar" aria-hidden="true">✳</span>
-          <div><strong>COVID-19 information assistant</strong><small>Replies may take a moment</small></div>
-        </div>
-        <MessageList messages={sortedMessages} loading={loadingHistory} />
-        {pending && (
-          <p className="activity-indicator" role="status">
-            {pending === "reply" ? "Assistant is replying…" : "Analyzing image…"}
-          </p>
-        )}
-        {predictions.map((prediction) => <PredictionCard key={prediction.prediction_id} prediction={prediction} />)}
-        {error && (
-          <div className="error-banner">
-            <p role="alert">{error}</p>
-            {notFound && <Link href="/chat">Start a new conversation</Link>}
-            <button type="button" aria-label="Dismiss error" onClick={() => setError("")}>×</button>
+      <div className="chat-layout">
+        <section className="chat-card" aria-label="Chat with health assistant">
+          <div className="chat-card-header">
+            <span className="assistant-avatar" aria-hidden="true">✳</span>
+            <div><strong>COVID-19 information assistant</strong><small>Replies may take a moment</small></div>
           </div>
-        )}
-        <ImageUpload disabled={busy} onUpload={uploadImage} />
-        <MessageComposer disabled={busy} onSend={sendMessage} />
-      </section>
+          <MessageList messages={sortedMessages} loading={loadingHistory} />
+          {pending && (
+            <p className="activity-indicator" role="status">
+              {pending === "reply" ? "Assistant is replying…" : "Analyzing image…"}
+            </p>
+          )}
+          {error && (
+            <div className="error-banner">
+              <p role="alert">{error}</p>
+              {notFound && <Link href="/chat">Start a new conversation</Link>}
+              <button type="button" aria-label="Dismiss error" onClick={() => setError("")}>×</button>
+            </div>
+          )}
+          <ImageUpload disabled={busy} onUpload={uploadImage} />
+          <MessageComposer disabled={busy} onSend={sendMessage} />
+        </section>
+        <ResultsPanel predictions={predictions} />
+      </div>
       <p className="chat-footer">Do not use this assistant for emergencies. Contact your local emergency service if you need urgent help.</p>
     </section>
   );

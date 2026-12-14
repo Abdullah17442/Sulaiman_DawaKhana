@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatWorkspace } from "@/components/chat-workspace";
@@ -75,5 +75,16 @@ describe("ChatWorkspace", () => {
 
     const link = await screen.findByRole("link", { name: "Start a new conversation" });
     expect(link.getAttribute("href")).toBe("/chat");
+  });
+
+  it("shows a new image result in the results panel next to the chat", async () => {
+    render(<ChatWorkspace />);
+    await userEvent.setup().upload(
+      screen.getByLabelText("Choose an image to analyze"),
+      new File([new Uint8Array(3)], "scan.png", { type: "image/png" }),
+    );
+
+    const panel = screen.getByRole("region", { name: "Model results" });
+    expect(await within(panel).findByText("Image model result")).toBeTruthy();
   });
 });
