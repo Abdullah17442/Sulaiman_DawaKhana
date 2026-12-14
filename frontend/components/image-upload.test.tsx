@@ -24,4 +24,12 @@ describe("ImageUpload", () => {
     expect(onUpload).not.toHaveBeenCalled();
     expect(screen.getByRole("alert").textContent).toBe("Choose a JPEG, PNG or WebP image.");
   });
+
+  it("rejects images larger than 10 MB and says why", async () => {
+    const { onUpload, user, input } = setup();
+    await user.upload(input, file("scan.png", "image/png", 10 * 1024 * 1024 + 1));
+
+    expect(onUpload).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe("Choose an image smaller than 10 MB.");
+  });
 });

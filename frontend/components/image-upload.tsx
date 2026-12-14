@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 
 /** Mirrors the image types the prediction service accepts. */
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
+/** Mirrors the prediction service's default MAX_IMAGE_SIZE_BYTES. */
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 export function ImageUpload({
   disabled,
@@ -21,6 +23,10 @@ export function ImageUpload({
     if (!file) return;
     if (!ACCEPTED_TYPES.includes(file.type)) {
       setIssue("Choose a JPEG, PNG or WebP image.");
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      setIssue("Choose an image smaller than 10 MB.");
       return;
     }
     setFileName(file.name);
