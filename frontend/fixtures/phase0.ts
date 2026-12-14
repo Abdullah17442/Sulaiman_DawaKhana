@@ -88,6 +88,14 @@ const validationError: ApiErrorBody = {
   },
 };
 
+const serverError: ApiErrorBody = {
+  error: {
+    code: "AI_SERVICE_UNAVAILABLE",
+    message: "Upstream model service failed while processing the request.",
+    request_id: "req_server_error_001",
+  },
+};
+
 export const phase0Fixtures = {
   conversation,
   history,
@@ -97,4 +105,5 @@ export const phase0Fixtures = {
   deleteResult,
   health,
   validationError,
+  serverError,
 } as const;

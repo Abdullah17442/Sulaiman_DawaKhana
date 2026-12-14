@@ -18,6 +18,12 @@ const welcomeMessage: ChatMessage = {
   created_at: new Date(0).toISOString(),
 };
 
+const followUpQuestions = [
+  "Can you explain this result?",
+  "What should I do next?",
+  "What are the limitations of this result?",
+];
+
 export function ChatWorkspace({ conversationId: initialConversationId }: { conversationId?: string }) {
   const router = useRouter();
   const [conversationId, setConversationId] = useState(initialConversationId);
@@ -121,6 +127,23 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
             <div><strong>COVID-19 information assistant</strong><small>Replies may take a moment</small></div>
           </div>
           <MessageList messages={sortedMessages} loading={loadingHistory} />
+          {!loadingHistory && predictions.length > 0 && (
+            <section className="follow-up-questions" aria-labelledby="follow-up-title">
+              <h2 id="follow-up-title">Ask a follow-up</h2>
+              <div className="follow-up-options">
+                {followUpQuestions.map((question) => (
+                  <button
+                    key={question}
+                    type="button"
+                    disabled={busy || notFound}
+                    onClick={() => { void sendMessage(question); }}
+                  >
+                    {question}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           {pending && (
             <p className="activity-indicator" role="status">
               {pending === "reply" ? "Assistant is replying…" : "Analyzing image…"}
@@ -133,8 +156,8 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
               <button type="button" aria-label="Dismiss error" onClick={() => setError("")}>×</button>
             </div>
           )}
-          <ImageUpload disabled={busy} onUpload={uploadImage} />
-          <MessageComposer disabled={busy} onSend={sendMessage} />
+          <ImageUpload disabled={busy || notFound} onUpload={uploadImage} />
+          <MessageComposer disabled={busy || notFound} onSend={sendMessage} />
         </section>
         <ResultsPanel predictions={predictions} />
       </div>
