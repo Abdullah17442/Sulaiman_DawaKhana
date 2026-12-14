@@ -13,4 +13,10 @@ describe("describeError", () => {
     const error = new ApiClientError("This file type is not supported. Choose an image.", 415, "UNSUPPORTED_MEDIA_TYPE");
     expect(describeError(error, FALLBACK)).toBe("This file type is not supported. Choose an image.");
   });
+
+  it("hides server-side failure details behind a try-again message", () => {
+    const error = new ApiClientError("Traceback: model.pt failed to load", 503, "AI_SERVICE_UNAVAILABLE");
+    expect(describeError(error, FALLBACK))
+      .toBe("The assistant is temporarily unavailable. Please try again in a moment.");
+  });
 });
