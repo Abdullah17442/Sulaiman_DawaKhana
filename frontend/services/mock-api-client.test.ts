@@ -117,6 +117,11 @@ describe("predictImage", () => {
   it("rejects image types other than JPEG, PNG and WebP with UNSUPPORTED_MEDIA_TYPE", async () => {
     await expectApiError(client().predictImage(imageFile("image/gif")), 415, "UNSUPPORTED_MEDIA_TYPE");
   });
+
+  it("rejects images over 10 MB with FILE_TOO_LARGE", async () => {
+    const big = new File([new Uint8Array(10 * 1024 * 1024 + 1)], "scan.png", { type: "image/png" });
+    await expectApiError(client().predictImage(big), 413, "FILE_TOO_LARGE");
+  });
 });
 
 describe("predictText", () => {

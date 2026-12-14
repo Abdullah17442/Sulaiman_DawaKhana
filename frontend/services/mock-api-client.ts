@@ -16,6 +16,8 @@ type MockOptions = {
 
 /** Mirrors backend/api/predict.py. */
 const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+/** Mirrors the backend's default MAX_IMAGE_SIZE_BYTES. */
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 const MOCK_REPLY =
   "This is a mock reply from the Phase 0 fixtures. The real assistant will explain model results " +
@@ -112,6 +114,9 @@ export function createMockApiClient({ latencyMs = 400 }: MockOptions = {}): ApiC
       await delay();
       if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
         fail(415, "UNSUPPORTED_MEDIA_TYPE", "Only JPEG, PNG, and WebP images are supported.");
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        fail(413, "FILE_TOO_LARGE", "The uploaded image exceeds the maximum allowed size.");
       }
       return addPrediction(phase0Fixtures.imagePrediction, conversationId);
     },
