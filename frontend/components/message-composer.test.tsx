@@ -48,4 +48,14 @@ describe("MessageComposer", () => {
 
     expect((box as HTMLTextAreaElement).value).toHaveLength(4000);
   });
+
+  it("shows how many characters are left only when close to the limit", async () => {
+    const { box, user } = setup();
+    await user.click(box);
+    await user.paste("a".repeat(100));
+    expect(screen.queryByText(/characters left/)).toBeNull();
+
+    await user.paste("a".repeat(3800));
+    expect(screen.getByText("100 characters left")).toBeTruthy();
+  });
 });

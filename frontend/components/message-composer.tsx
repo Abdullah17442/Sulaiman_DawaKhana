@@ -4,6 +4,7 @@ import { useState, type FormEvent, type KeyboardEvent } from "react";
 
 /** Matches the backend's ChatMessageRequest max_length. */
 export const MAX_MESSAGE_LENGTH = 4000;
+const LENGTH_WARNING_AT = 200;
 
 export function MessageComposer({
   disabled,
@@ -14,6 +15,7 @@ export function MessageComposer({
   onSend: (message: string) => Promise<boolean>;
 }) {
   const [message, setMessage] = useState("");
+  const remaining = MAX_MESSAGE_LENGTH - message.length;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -46,7 +48,12 @@ export function MessageComposer({
         />
         <button type="submit" aria-label="Send message" disabled={disabled || !message.trim()}>↑</button>
       </div>
-      <p className="composer-hint">Press Enter to send · Shift + Enter for a new line</p>
+      <p className="composer-hint">
+        Press Enter to send · Shift + Enter for a new line
+        {remaining <= LENGTH_WARNING_AT && (
+          <> · <span className="composer-count" aria-live="polite">{remaining} characters left</span></>
+        )}
+      </p>
     </form>
   );
 }
