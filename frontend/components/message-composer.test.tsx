@@ -33,4 +33,11 @@ describe("MessageComposer", () => {
     expect(onSend).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Send message" })).toHaveProperty("disabled", true);
   });
+
+  it("puts the message back in the box when sending fails", async () => {
+    const { box, user } = setup(vi.fn().mockResolvedValue(false));
+    await user.type(box, "Is fever a symptom?{Enter}");
+
+    expect(box).toHaveProperty("value", "Is fever a symptom?");
+  });
 });

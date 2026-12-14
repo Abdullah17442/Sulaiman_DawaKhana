@@ -71,9 +71,11 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
         { message_id: reply.message_id, role: "assistant", message: reply.message, created_at: reply.created_at },
       ]);
       if (!initialConversationId) router.replace(`/chat/${encodeURIComponent(reply.conversation_id)}`);
+      return true;
     } catch (cause: unknown) {
       setMessages((current) => current.filter((item) => item.message_id !== optimistic.message_id));
       setError(cause instanceof ApiClientError ? cause.message : "Your message could not be sent.");
+      return false;
     } finally {
       setSending(false);
     }

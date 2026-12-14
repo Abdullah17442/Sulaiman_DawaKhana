@@ -7,7 +7,8 @@ export function MessageComposer({
   onSend,
 }: {
   disabled?: boolean;
-  onSend: (message: string) => Promise<void>;
+  /** Resolves to false when the message was not delivered, so the draft can be restored. */
+  onSend: (message: string) => Promise<boolean>;
 }) {
   const [message, setMessage] = useState("");
 
@@ -16,7 +17,8 @@ export function MessageComposer({
     const trimmed = message.trim();
     if (!trimmed || disabled) return;
     setMessage("");
-    await onSend(trimmed);
+    const sent = await onSend(trimmed);
+    if (!sent) setMessage((current) => current || trimmed);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
