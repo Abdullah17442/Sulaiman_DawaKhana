@@ -40,4 +40,12 @@ describe("MessageComposer", () => {
 
     expect(box).toHaveProperty("value", "Is fever a symptom?");
   });
+
+  it("stops accepting text at the 4,000-character limit", async () => {
+    const { box, user } = setup();
+    await user.click(box);
+    await user.paste("a".repeat(4010));
+
+    expect((box as HTMLTextAreaElement).value).toHaveLength(4000);
+  });
 });

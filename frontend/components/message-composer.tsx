@@ -2,6 +2,9 @@
 
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 
+/** Matches the backend's ChatMessageRequest max_length. */
+export const MAX_MESSAGE_LENGTH = 4000;
+
 export function MessageComposer({
   disabled,
   onSend,
@@ -35,6 +38,7 @@ export function MessageComposer({
           aria-label="Your message"
           placeholder="Write your message…"
           value={message}
+          maxLength={MAX_MESSAGE_LENGTH}
           onChange={(event) => setMessage(event.target.value)}
           onKeyDown={handleKeyDown}
           disabled={disabled}
