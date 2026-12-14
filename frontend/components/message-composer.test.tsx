@@ -1,0 +1,36 @@
+// @vitest-environment jsdom
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { MessageComposer } from "@/components/message-composer";
+
+function setup(onSend = vi.fn().mockResolvedValue(true)) {
+  render(<MessageComposer onSend={onSend} />);
+  return { onSend, box: screen.getByRole("textbox", { name: "Your message" }), user: userEvent.setup() };
+}
+
+describe("MessageComposer", () => {
+  it("sends the trimmed message and clears the box", async () => {
+    const { onSend, box, user } = setup();
+    await user.type(box, "  Is fever a symptom?  ");
+    await user.click(screen.getByRole("button", { name: "Send message" }));
+
+    expect(onSend).toHaveBeenCalledWith("Is fever a symptom?");
+    expect(box).toHaveProperty("value", "");
+  });
+
+  it("sends with Enter and adds a new line with Shift+Enter", async () => {
+    const { onSend, box, user } = setup();
+    await user.type(box, "Line one{Shift>}{Enter}{/Shift}Line two{Enter}");
+
+    expect(onSend).toHaveBeenCalledWith("Line one\nLine two");
+  });
+
+  it("does not send a blank message", async () => {
+    const { onSend, box, user } = setup();
+    await user.type(box, "   {Enter}");
+
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Send message" })).toHaveProperty("disabled", true);
+  });
+});
