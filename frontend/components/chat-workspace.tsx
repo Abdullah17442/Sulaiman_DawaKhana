@@ -23,7 +23,8 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
   const [predictions, setPredictions] = useState<PredictionResult[]>([]);
   const [loadedConversationId, setLoadedConversationId] = useState<string | null>(initialConversationId ? null : "");
   const loadingHistory = Boolean(initialConversationId && loadedConversationId !== initialConversationId);
-  const [sending, setSending] = useState(false);
+  const [pending, setPending] = useState<"reply" | "image" | null>(null);
+  const busy = pending !== null || loadingHistory;
   const [error, setError] = useState("");
 
   const sortedMessages = useMemo(
@@ -49,7 +50,7 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
   }, [initialConversationId]);
 
   const sendMessage = useCallback(async (message: string) => {
-    setSending(true);
+    setPending("reply");
     setError("");
     const optimistic: ChatMessage = {
       message_id: `pending-${Date.now()}`,
@@ -77,12 +78,12 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
       setError(cause instanceof ApiClientError ? cause.message : "Your message could not be sent.");
       return false;
     } finally {
-      setSending(false);
+      setPending(null);
     }
   }, [conversationId, initialConversationId, predictions, router]);
 
   const uploadImage = useCallback(async (file: File) => {
-    setSending(true);
+    setPending("image");
     setError("");
     try {
       const result = await apiClient.predictImage(file, conversationId);
@@ -94,7 +95,7 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : "The image could not be processed.");
     } finally {
-      setSending(false);
+      setPending(null);
     }
   }, [conversationId, initialConversationId, router]);
 
@@ -111,11 +112,15 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
           <div><strong>COVID-19 information assistant</strong><small>Replies may take a moment</small></div>
         </div>
         <MessageList messages={sortedMessages} loading={loadingHistory} />
-        {sending && <p className="activity-indicator" role="status">Assistant is replying…</p>}
+        {pending && (
+          <p className="activity-indicator" role="status">
+            {pending === "reply" ? "Assistant is replying…" : "Analyzing image…"}
+          </p>
+        )}
         {predictions.map((prediction) => <PredictionCard key={prediction.prediction_id} prediction={prediction} />)}
         {error && <p className="error-banner" role="alert">{error}</p>}
-        <ImageUpload disabled={sending || loadingHistory} onUpload={uploadImage} />
-        <MessageComposer disabled={sending || loadingHistory} onSend={sendMessage} />
+        <ImageUpload disabled={busy} onUpload={uploadImage} />
+        <MessageComposer disabled={busy} onSend={sendMessage} />
       </section>
       <p className="chat-footer">Do not use this assistant for emergencies. Contact your local emergency service if you need urgent help.</p>
     </section>

@@ -38,4 +38,15 @@ describe("ChatWorkspace", () => {
 
     expect(screen.getByRole("status").textContent).toBe("Assistant is replying…");
   });
+
+  it("shows that the image is being analyzed while the result is pending", async () => {
+    holder.api.predictImage = never;
+    render(<ChatWorkspace />);
+    await userEvent.setup().upload(
+      screen.getByLabelText("Choose an image to analyze"),
+      new File([new Uint8Array(3)], "scan.png", { type: "image/png" }),
+    );
+
+    expect(screen.getByRole("status").textContent).toBe("Analyzing image…");
+  });
 });
