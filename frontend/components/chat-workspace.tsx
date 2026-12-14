@@ -119,7 +119,12 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
           </p>
         )}
         {predictions.map((prediction) => <PredictionCard key={prediction.prediction_id} prediction={prediction} />)}
-        {error && <p className="error-banner" role="alert">{error}</p>}
+        {error && (
+          <div className="error-banner">
+            <p role="alert">{error}</p>
+            <button type="button" aria-label="Dismiss error" onClick={() => setError("")}>×</button>
+          </div>
+        )}
         <ImageUpload disabled={busy} onUpload={uploadImage} />
         <MessageComposer disabled={busy} onSend={sendMessage} />
       </section>

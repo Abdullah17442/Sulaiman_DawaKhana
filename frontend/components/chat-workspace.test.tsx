@@ -58,4 +58,15 @@ describe("ChatWorkspace", () => {
     expect((await screen.findByRole("alert")).textContent)
       .toBe("The assistant is temporarily unavailable. Please try again in a moment.");
   });
+
+  it("lets the user dismiss an error", async () => {
+    holder.api.sendMessage = () => Promise.reject(new ApiClientError("Enter a message.", 400, "VALIDATION_ERROR"));
+    render(<ChatWorkspace />);
+    const user = await typeMessage("Is fever a symptom?");
+    await screen.findByRole("alert");
+
+    await user.click(screen.getByRole("button", { name: "Dismiss error" }));
+
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });
