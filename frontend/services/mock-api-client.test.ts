@@ -91,6 +91,20 @@ describe("sendMessage", () => {
     await expectApiError(client().sendMessage({ message: "a".repeat(4001) }), 422, "SCHEMA_VALIDATION_ERROR");
   });
 
+  it("explains a referenced prediction without changing it or calling it a diagnosis", async () => {
+    const api = client();
+    const prediction = await api.predictImage(imageFile());
+
+    const reply = await api.sendMessage({
+      message: "What does this mean?",
+      conversation_id: prediction.conversation_id!,
+      prediction_id: prediction.prediction_id,
+    });
+
+    expect(reply.message).toContain(`The image model's recorded result is "${prediction.prediction}"`);
+    expect(reply.message).toContain("not a confirmed diagnosis");
+  });
+
   it("returns NOT_FOUND for an unknown conversation", async () => {
     await expectApiError(
       client().sendMessage({ message: "Hi", conversation_id: "conv_missing" }),

@@ -45,6 +45,20 @@ export function createMockApiClient({ latencyMs = 400 }: MockOptions = {}): ApiC
     if (issue) fail(422, "SCHEMA_VALIDATION_ERROR", "The request could not be processed.", [{ field, issue }]);
   }
 
+  /**
+   * A mock assistant reply. Following API-Contract.md §5.3, it restates a referenced
+   * prediction unchanged and never presents it as a diagnosis.
+   */
+  function replyTo(conversation: Conversation, predictionId?: string): string {
+    const prediction = conversation.predictions?.find((item) => item.prediction_id === predictionId);
+    if (!prediction) return MOCK_REPLY;
+    return (
+      `The ${prediction.model_type} model's recorded result is "${prediction.prediction}". ` +
+      "This is decision support from a research model, not a confirmed diagnosis. " +
+      "Please discuss it with a healthcare professional. (Mock reply from the Phase 0 fixtures.)"
+    );
+  }
+
   function find(conversationId: string): Conversation {
     return conversations.get(conversationId) ?? fail(404, "NOT_FOUND", "This conversation could not be found.");
   }
@@ -92,7 +106,7 @@ export function createMockApiClient({ latencyMs = 400 }: MockOptions = {}): ApiC
       const assistant: ChatMessage = {
         message_id: nextId("msg_assistant"),
         role: "assistant",
-        message: MOCK_REPLY,
+        message: replyTo(conversation, prediction_id),
         message_type: "text",
         prediction_id: prediction_id ?? null,
         created_at: now(),
