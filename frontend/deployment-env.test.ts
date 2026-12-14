@@ -10,4 +10,8 @@ describe("deploymentEnvProblem", () => {
   it("accepts a demo deploy that runs on mock data", () => {
     expect(deploymentEnvProblem({ NEXT_PUBLIC_USE_MOCK_API: "true" })).toBeNull();
   });
+
+  it("accepts a real-API deploy with an HTTPS API URL", () => {
+    expect(deploymentEnvProblem({ NEXT_PUBLIC_API_BASE_URL: "https://api.example.org" })).toBeNull();
+  });
 });
