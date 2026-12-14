@@ -49,6 +49,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       response.status,
       error?.error?.code,
       error?.error?.request_id,
+      error?.error?.details ?? [],
     );
   }
 
