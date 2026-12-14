@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { api as apiClient, ApiClientError } from "@/services";
+import { api as apiClient } from "@/services";
+import { describeError } from "@/services/error-message";
 import type { ChatMessage, PredictionResult } from "@/types/api";
 import { ImageUpload } from "@/components/image-upload";
 import { MessageComposer } from "@/components/message-composer";
@@ -43,7 +44,7 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
         setPredictions(conversation.predictions ?? []);
       })
       .catch((cause: unknown) => {
-        if (active) setError(cause instanceof Error ? cause.message : "This conversation could not be loaded.");
+        if (active) setError(describeError(cause, "This conversation could not be loaded."));
       })
       .finally(() => { if (active) setLoadedConversationId(initialConversationId); });
     return () => { active = false; };
@@ -75,7 +76,7 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
       return true;
     } catch (cause: unknown) {
       setMessages((current) => current.filter((item) => item.message_id !== optimistic.message_id));
-      setError(cause instanceof ApiClientError ? cause.message : "Your message could not be sent.");
+      setError(describeError(cause, "Your message could not be sent."));
       return false;
     } finally {
       setPending(null);
@@ -93,7 +94,7 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
         if (!initialConversationId) router.replace(`/chat/${encodeURIComponent(result.conversation_id)}`);
       }
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "The image could not be processed.");
+      setError(describeError(cause, "The image could not be processed."));
     } finally {
       setPending(null);
     }

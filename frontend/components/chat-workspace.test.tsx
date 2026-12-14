@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatWorkspace } from "@/components/chat-workspace";
-import type { ApiClient } from "@/services/api-client";
+import { ApiClientError, type ApiClient } from "@/services/api-client";
 import { createMockApiClient } from "@/services/mock-api-client";
 
 // The workspace talks to whichever client `@/services` exports; tests swap in the
@@ -48,5 +48,14 @@ describe("ChatWorkspace", () => {
     );
 
     expect(screen.getByRole("status").textContent).toBe("Analyzing image…");
+  });
+
+  it("explains a service outage without exposing server details", async () => {
+    holder.api.sendMessage = () => Promise.reject(new ApiClientError("Traceback: gemini key", 503, "AI_SERVICE_UNAVAILABLE"));
+    render(<ChatWorkspace />);
+    await typeMessage("Is fever a symptom?");
+
+    expect((await screen.findByRole("alert")).textContent)
+      .toBe("The assistant is temporarily unavailable. Please try again in a moment.");
   });
 });
