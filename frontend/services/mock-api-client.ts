@@ -32,6 +32,11 @@ export function createMockApiClient({ latencyMs = 400 }: MockOptions = {}): ApiC
     throw new ApiClientError(message, status, code, nextId("req"));
   }
 
+  /** Mirrors the backend's Pydantic rule: Field(min_length=1, max_length=4000). */
+  function requireText(_field: string, value: string) {
+    if (value.length === 0) fail(422, "SCHEMA_VALIDATION_ERROR", "The request could not be processed.");
+  }
+
   function find(conversationId: string): Conversation {
     return conversations.get(conversationId) ?? fail(404, "NOT_FOUND", "This conversation could not be found.");
   }
@@ -66,7 +71,7 @@ export function createMockApiClient({ latencyMs = 400 }: MockOptions = {}): ApiC
   return {
     async sendMessage({ message, conversation_id, prediction_id }) {
       await delay();
-      if (!message.trim()) fail(400, "VALIDATION_ERROR", "Enter a message before sending.");
+      requireText("message", message);
       const conversation = findOrCreate(conversation_id);
       const user: ChatMessage = {
         message_id: nextId("msg_user"),
@@ -96,7 +101,7 @@ export function createMockApiClient({ latencyMs = 400 }: MockOptions = {}): ApiC
 
     async predictText({ text, conversation_id }) {
       await delay();
-      if (!text.trim()) fail(400, "VALIDATION_ERROR", "Enter some text to analyze.");
+      requireText("text", text);
       return addPrediction(phase0Fixtures.textPrediction, conversation_id);
     },
 

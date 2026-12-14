@@ -76,8 +76,8 @@ describe("sendMessage", () => {
     expect((await api.getConversation(SEEDED_ID)).messages).toHaveLength(before + 2);
   });
 
-  it("rejects an empty message with VALIDATION_ERROR", async () => {
-    await expectApiError(client().sendMessage({ message: "   " }), 400, "VALIDATION_ERROR");
+  it("rejects an empty message with SCHEMA_VALIDATION_ERROR", async () => {
+    await expectApiError(client().sendMessage({ message: "" }), 422, "SCHEMA_VALIDATION_ERROR");
   });
 
   it("returns NOT_FOUND for an unknown conversation", async () => {
@@ -118,8 +118,8 @@ describe("predictText", () => {
     expect(result.prediction).toBe(phase0Fixtures.textPrediction.prediction);
   });
 
-  it("rejects empty text with VALIDATION_ERROR", async () => {
-    await expectApiError(client().predictText({ text: "" }), 400, "VALIDATION_ERROR");
+  it("rejects empty text with SCHEMA_VALIDATION_ERROR", async () => {
+    await expectApiError(client().predictText({ text: "" }), 422, "SCHEMA_VALIDATION_ERROR");
   });
 });
 
