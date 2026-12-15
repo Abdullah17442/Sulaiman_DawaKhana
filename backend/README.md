@@ -25,6 +25,12 @@ Connection errors return HTTP 503.
 The API contract health endpoint is available at
 `http://127.0.0.1:8000/api/v1/health`.
 
+Configure Gemini for chat on the backend with `GEMINI_API_KEY`. The optional
+`GEMINI_MODEL` setting defaults to `gemini-2.0-flash`; `GEMINI_TIMEOUT_MS`
+defaults to `20000` milliseconds. Keep these values in the backend environment,
+never in frontend configuration. Missing credentials and provider outages return
+a safe service-unavailable error; provider timeouts return HTTP 504.
+
 Initialize the MongoDB collections after setting `MONGODB_URI`:
 
 ```powershell

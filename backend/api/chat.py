@@ -1,14 +1,15 @@
 from fastapi import APIRouter, Request
 
 from backend.api.errors import api_error
-from backend.schemas.chat import ChatMessageRequest
 from backend.database.repositories import (
     ConversationRepository,
     MessageRepository,
     PredictionRepository,
     UploadedFileRepository,
 )
-from backend.services.chat_service import ChatService
+from backend.gemini.client import GeminiClientError
+from backend.schemas.chat import ChatMessageRequest
+from backend.services.chat_service import ChatService, PredictionNotFoundError
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -16,12 +17,19 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 @router.post("/message")
 async def send_message(request: ChatMessageRequest, http_request: Request):
     database = getattr(http_request.app.state, "mongodb_database", None)
-    service = ChatService(database=database)
-    result = await service.send_message(
-        request.message,
-        request.conversation_id,
-        request.prediction_id,
-    )
+    if database is None:
+        return api_error(503, "AI_SERVICE_UNAVAILABLE", "MongoDB is not configured.")
+    try:
+        service = ChatService(database=database)
+        result = await service.send_message(
+            request.message,
+            request.conversation_id,
+            request.prediction_id,
+        )
+    except PredictionNotFoundError:
+        return api_error(404, "NOT_FOUND", "Prediction not found for this conversation.")
+    except GeminiClientError as exc:
+        return api_error(exc.status_code, exc.api_code, exc.public_message)
     return {"data": result}
 
 
