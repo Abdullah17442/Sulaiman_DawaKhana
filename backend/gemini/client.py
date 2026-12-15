@@ -1,9 +1,12 @@
 """Google Gemini client with bounded requests and safe provider errors."""
 
 import asyncio
+import logging
 from typing import Any
 
 import httpx
+
+logger = logging.getLogger(__name__)
 
 
 class GeminiClientError(Exception):
@@ -98,9 +101,14 @@ class GeminiClient:
         except (httpx.TimeoutException, TimeoutError) as exc:
             raise GeminiTimeoutError() from exc
         except httpx.ConnectError as exc:
+            logger.warning(
+                "Gemini provider connection failed (%s)", type(exc).__name__
+            )
             raise GeminiUnavailableError() from exc
         except provider_error_types as exc:
-            if getattr(exc, "code", None) in {429, 500, 502, 503, 504}:
+            provider_status = getattr(exc, "code", None)
+            logger.warning("Gemini provider returned HTTP status %s", provider_status)
+            if provider_status in {429, 500, 502, 503, 504}:
                 raise GeminiUnavailableError() from exc
             raise GeminiClientError() from exc
 

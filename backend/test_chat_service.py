@@ -257,10 +257,13 @@ class GeminiClientTests(unittest.IsolatedAsyncioTestCase):
             provider_error_types=(APIError,),
         )
 
-        with self.assertRaises(GeminiUnavailableError) as raised:
-            await client.generate_content("prompt", "safety rules")
+        with self.assertLogs("backend.gemini.client", level="WARNING") as logs:
+            with self.assertRaises(GeminiUnavailableError) as raised:
+                await client.generate_content("prompt", "safety rules")
         self.assertNotIn("test-key", str(raised.exception))
         self.assertNotIn("provider-secret-detail", str(raised.exception))
+        self.assertIn("HTTP status 503", logs.output[0])
+        self.assertNotIn("provider-secret-detail", logs.output[0])
 
     async def test_rejects_malformed_provider_response(self) -> None:
         models = FakeModels(response=MagicMock(text="  "))
@@ -289,6 +292,16 @@ class GeminiClientTests(unittest.IsolatedAsyncioTestCase):
 
 
 class GeminiSettingsTests(unittest.TestCase):
+    def test_defaults_to_supported_gemini_model(self) -> None:
+        get_settings.cache_clear()
+        try:
+            with patch.dict(os.environ, {}, clear=True):
+                settings = get_settings()
+        finally:
+            get_settings.cache_clear()
+
+        self.assertEqual(settings.gemini_model, "gemini-3.6-flash")
+
     def test_reads_api_key_model_and_timeout_from_environment(self) -> None:
         get_settings.cache_clear()
         try:
