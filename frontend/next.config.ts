@@ -16,8 +16,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   turbopack: { root: process.cwd() },
-  // Dev only: allow opening the dev server from this machine's LAN address (e.g. a phone on the same Wi-Fi).
-  allowedDevOrigins: ["192.168.1.16"],
+  // Dev only: allow opening the dev server from a LAN address (e.g. a phone on the same Wi-Fi).
+  // Ranges, because the router can give this machine a new address at any time.
+  allowedDevOrigins: ["192.168.*.*", "10.*.*.*", "172.*.*.*"],
   poweredByHeader: false,
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
