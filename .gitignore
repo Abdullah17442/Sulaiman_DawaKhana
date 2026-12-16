@@ -1,11 +1,33 @@
+<<<<<<< HEAD
 .venv
 .venv-adk
 .env
 .env
 __pycache__/
 *.pyc
+=======
+# Secrets and local settings (the backend reads .env from the project root)
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Frontend
+>>>>>>> 76604d792bbd1e4f5f192f1f7cb95a443082fb8c
 frontend/node_modules/
 frontend/.next/
-frontend/.env.local
-frontend/.env.*.local
-frontend/tsconfig.tsbuildinfo
+frontend/out/
+frontend/coverage/
+frontend/.vercel/
+*.tsbuildinfo
+
+# OS files
+.DS_Store
+Thumbs.db
