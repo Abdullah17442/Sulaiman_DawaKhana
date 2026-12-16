@@ -99,6 +99,25 @@ Illustrative success response (prediction labels and confidence values depend on
 
 - Confidence is optional and must be omitted or null if the model does not provide a meaningful confidence value.
 
+### Result assessment
+
+Image and text predictions, here and in `GET /api/v1/chat/{id}`, also carry an `assessment`: what to tell the user, in plain language. Show this instead of the raw `prediction` label. `prediction` and `confidence` are always the model's unchanged output.
+
+```json
+"assessment": { "level": "questions", "title": "We're not sure yet", "message": "..." }
+```
+
+| **Level** | **When** |
+|---|---|
+| covid | COVID result, confidence above 0.90. The only level that says the result looks like COVID-19. |
+| reports | COVID result, 0.70 to 0.90. Asks the user to type in any medical reports. |
+| questions | COVID result, above 0.50 and below 0.70. Yes/no questions are asked through `POST /chat/message`. |
+| test_soon, watch, urgent | Outcome of those questions. |
+| unclear | COVID result, confidence 0.50 or lower, or missing. |
+| other | Any other model result. |
+
+A new prediction also adds an assistant message of type `prediction` to its conversation. The rules, questions and points are in `backend/services/assessment.py` and need clinical review before real use.
+
 ## 5.2 Text prediction
 
 **POST /api/v1/predict/text**

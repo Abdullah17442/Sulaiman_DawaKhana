@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api as apiClient, ApiClientError, isMockApi } from "@/services";
 import { describeError } from "@/services/error-message";
-import type { ChatMessage, PredictionResult } from "@/types/api";
+import type { ChatMessage, Conversation, PredictionResult } from "@/types/api";
 import { ImageUpload } from "@/components/image-upload";
 import { MessageComposer } from "@/components/message-composer";
 import { MessageList } from "@/components/message-list";
@@ -24,6 +24,8 @@ const followUpQuestions = [
   "What are the limitations of this result?",
 ];
 
+const followUpAnswers = ["Yes", "No", "Not sure"];
+
 export function ChatWorkspace({ conversationId: initialConversationId }: { conversationId?: string }) {
   const router = useRouter();
   const [conversationId, setConversationId] = useState(initialConversationId);
@@ -35,6 +37,23 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
   const busy = pending !== null || loadingHistory;
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
+
+  const answering = predictions.at(-1)?.assessment?.level === "questions";
+
+  const showConversation = useCallback((conversation: Conversation) => {
+    setMessages(conversation.messages);
+    // The service may list results newest first; keep the newest last, as new uploads are appended.
+    setPredictions([...(conversation.predictions ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at)));
+  }, []);
+
+  /** Picks up what the service added by itself, such as its message about a new result. */
+  const refresh = useCallback(async (id: string) => {
+    try {
+      showConversation(await apiClient.getConversation(id));
+    } catch {
+      // The reply or result is already on screen; the next load catches up.
+    }
+  }, [showConversation]);
 
   const sortedMessages = useMemo(
     () => [...messages].sort((a, b) => a.created_at.localeCompare(b.created_at)),
@@ -48,8 +67,7 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
       .then((conversation) => {
         if (!active) return;
         setConversationId(conversation.conversation_id);
-        setMessages(conversation.messages);
-        setPredictions(conversation.predictions ?? []);
+        showConversation(conversation);
       })
       .catch((cause: unknown) => {
         if (!active) return;
@@ -58,7 +76,7 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
       })
       .finally(() => { if (active) setLoadedConversationId(initialConversationId); });
     return () => { active = false; };
-  }, [initialConversationId]);
+  }, [initialConversationId, showConversation]);
 
   const sendMessage = useCallback(async (message: string) => {
     setPending("reply");
@@ -82,6 +100,7 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
         { ...optimistic, message_id: `user-${reply.message_id}` },
         { message_id: reply.message_id, role: "assistant", message: reply.message, created_at: reply.created_at },
       ]);
+      if (answering) await refresh(reply.conversation_id);
       if (!initialConversationId) router.replace(`/chat/${encodeURIComponent(reply.conversation_id)}`);
       return true;
     } catch (cause: unknown) {
@@ -91,7 +110,7 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
     } finally {
       setPending(null);
     }
-  }, [conversationId, initialConversationId, predictions, router]);
+  }, [answering, conversationId, initialConversationId, predictions, refresh, router]);
 
   const uploadImage = useCallback(async (file: File) => {
     setPending("image");
@@ -101,14 +120,15 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
       setPredictions((current) => [...current, result]);
       if (result.conversation_id) {
         setConversationId(result.conversation_id);
-        if (!initialConversationId) router.replace(`/chat/${encodeURIComponent(result.conversation_id)}`);
+        if (initialConversationId) await refresh(result.conversation_id);
+        else router.replace(`/chat/${encodeURIComponent(result.conversation_id)}`);
       }
     } catch (cause: unknown) {
       setError(describeError(cause, "The image could not be processed."));
     } finally {
       setPending(null);
     }
-  }, [conversationId, initialConversationId, router]);
+  }, [conversationId, initialConversationId, refresh, router]);
 
   return (
     <section className="chat-shell" aria-labelledby="chat-title">
@@ -129,9 +149,9 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
           <MessageList messages={sortedMessages} loading={loadingHistory} />
           {!loadingHistory && predictions.length > 0 && (
             <section className="follow-up-questions" aria-labelledby="follow-up-title">
-              <h2 id="follow-up-title">Ask a follow-up</h2>
+              <h2 id="follow-up-title">{answering ? "Your answer" : "Ask a follow-up"}</h2>
               <div className="follow-up-options">
-                {followUpQuestions.map((question) => (
+                {(answering ? followUpAnswers : followUpQuestions).map((question) => (
                   <button
                     key={question}
                     type="button"

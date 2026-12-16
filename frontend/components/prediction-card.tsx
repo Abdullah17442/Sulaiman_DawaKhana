@@ -1,6 +1,20 @@
 import type { PredictionResult } from "@/types/api";
 
 export function PredictionCard({ prediction }: { prediction: PredictionResult }) {
+  const { assessment } = prediction;
+  if (assessment) {
+    return (
+      <article className="prediction-card" aria-label="Model result">
+        <h3>{prediction.model_type === "image" ? "Chest X-ray check" : "Blood test check"}</h3>
+        <p><strong>{assessment.title}</strong></p>
+        <p>{assessment.message}</p>
+        {typeof prediction.confidence === "number" && (
+          <p className="medical-note">How sure the computer is: {Math.round(prediction.confidence * 100)}%</p>
+        )}
+      </article>
+    );
+  }
+
   return (
     <article className="prediction-card" aria-label="Model result">
       <h3>{prediction.model_type === "image" ? "Image model result" : "Text model result"}</h3>

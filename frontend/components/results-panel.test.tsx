@@ -12,6 +12,20 @@ describe("ResultsPanel", () => {
     expect(within(panel).getByText("No model results yet")).toBeTruthy();
   });
 
+  it("shows the plain-language assessment instead of the raw model label", () => {
+    render(<ResultsPanel predictions={[{
+      ...phase0Fixtures.imagePrediction,
+      prediction: "Covid",
+      confidence: 0.6449,
+      assessment: { level: "questions", title: "We're not sure yet", message: "Please answer a few questions." },
+    }]} />);
+
+    const card = screen.getByRole("article");
+    expect(within(card).getByText("We're not sure yet")).toBeTruthy();
+    expect(within(card).getByText("How sure the computer is: 64%")).toBeTruthy();
+    expect(card.textContent).not.toContain("Covid");
+  });
+
   it("lists results with the newest first", () => {
     const { imagePrediction, textPrediction } = phase0Fixtures; // image 08:30, text 08:35
     render(<ResultsPanel predictions={[imagePrediction, textPrediction]} />);

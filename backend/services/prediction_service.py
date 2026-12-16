@@ -8,32 +8,18 @@ from PIL import Image
 
 from backend.database.repositories import (
     ConversationRepository,
+    MessageRepository,
     PredictionRepository,
     UploadedFileRepository,
 )
 from backend.models.model_router import AIModelRouter
 from backend.preprocessing.image_preprocessing import preprocess_image
 from backend.preprocessing.text_preprocessing import preprocess_text
+from backend.services.assessment import announcement, ask_next, assess
 
 
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def guidance_for(model_type: str, prediction: str) -> str:
-    common = (
-        "This result is research-model decision support, not a confirmed diagnosis "
-        "or a substitute for professional medical care."
-    )
-    if model_type == "text":
-        return (
-            f"The text model indicates {prediction}. The model can miss positive cases; "
-            f"use an RT-PCR test and consult a qualified healthcare professional. {common}"
-        )
-    return (
-        f"The image model indicates {prediction}. Imaging findings must be interpreted "
-        f"by a qualified clinician, and this result cannot replace clinical assessment. {common}"
-    )
 
 
 class PredictionService:
@@ -46,6 +32,7 @@ class PredictionService:
         self.router = router or AIModelRouter()
         self.conversations = ConversationRepository(database) if database is not None else None
         self.predictions = PredictionRepository(database) if database is not None else None
+        self.messages = MessageRepository(database) if database is not None else None
         self.uploaded_files = UploadedFileRepository(database) if database is not None else None
 
     async def _ensure_conversation(self, conversation_id: str | None) -> str:
@@ -73,10 +60,15 @@ class PredictionService:
         model_type: str,
         prediction: str,
         confidence: float,
-        guidance: str,
+        announce: bool,
     ) -> dict[str, Any]:
         prediction_id = f"pred_{uuid4().hex}"
         created_at = utc_now()
+        outcome: dict[str, Any] = {"prediction": prediction, "confidence": confidence}
+        assessment = assess(outcome)
+        guidance = assessment["message"]
+        if announce and assessment["level"] == "questions":
+            outcome["follow_up"] = ask_next(None)
         result = {
             "prediction_id": prediction_id,
             "conversation_id": conversation_id,
@@ -85,6 +77,7 @@ class PredictionService:
             "prediction": prediction,
             "confidence": confidence,
             "guidance": guidance,
+            "assessment": assessment,
             "created_at": created_at,
         }
         if self.predictions is not None:
@@ -94,9 +87,20 @@ class PredictionService:
                     "conversation_id": conversation_id,
                     "input_type": model_type,
                     "model_name": f"covid_{model_type}_model",
-                    "prediction": prediction,
-                    "confidence": confidence,
                     "guidance": guidance,
+                    "created_at": created_at,
+                    **outcome,
+                }
+            )
+        if announce and self.messages is not None:
+            await self.messages.insert(
+                {
+                    "message_id": f"msg_{uuid4().hex}",
+                    "conversation_id": conversation_id,
+                    "role": "assistant",
+                    "content": announcement(outcome),
+                    "message_type": "prediction",
+                    "prediction_id": prediction_id,
                     "created_at": created_at,
                 }
             )
@@ -107,17 +111,17 @@ class PredictionService:
         text: str | None,
         conversation_id: str | None = None,
         features: dict[str, Any] | None = None,
+        announce: bool = False,
     ) -> dict[str, Any]:
         conversation_id = await self._ensure_conversation(conversation_id)
         processed = preprocess_text(text=text, **(features or {}))
         prediction, confidence = self.router.predict_text(processed)
-        guidance = guidance_for("text", prediction)
         result = await self._persist_prediction(
             conversation_id,
             "text",
             prediction,
             confidence,
-            guidance,
+            announce,
         )
         return result
 
@@ -127,6 +131,7 @@ class PredictionService:
         content_type: str,
         conversation_id: str | None = None,
         filename: str | None = None,
+        announce: bool = False,
     ) -> dict[str, Any]:
         conversation_id = await self._ensure_conversation(conversation_id)
         image = preprocess_image(image_bytes)
@@ -144,11 +149,10 @@ class PredictionService:
                 }
             )
         prediction, confidence = self.router.predict_image(image)
-        guidance = guidance_for("image", prediction)
         return await self._persist_prediction(
             conversation_id,
             "image",
             prediction,
             confidence,
-            guidance,
+            announce,
         )

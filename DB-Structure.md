@@ -277,6 +277,11 @@ Implementation notes:
 -   Guidance must come from an approved/clinically reviewed source or
     rule set. Gemini-generated text must not be presented as a clinical
     diagnosis or as a replacement for approved guidance.
+-   `follow_up` (Object / null, optional) holds the user's answers when a
+    COVID result has a confidence above 0.50 and below 0.70: `asked`, the
+    ID of the question awaiting an answer, and `answers`, a map of question
+    ID to `yes`, `no` or `unsure`. It never changes `prediction` or
+    `confidence`.
 -   Avoid storing raw text or medical image contents in this collection.
     Store only the minimum reference and result data required.
 

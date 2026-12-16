@@ -95,6 +95,7 @@ COLLECTION_VALIDATORS: dict[str, dict[str, Any]] = {
                 "maximum": 1,
             },
             "guidance": OPTIONAL_STRING,
+            "follow_up": {"bsonType": ["object", "null"]},
             "created_at": UTC_DATE,
         },
     ),

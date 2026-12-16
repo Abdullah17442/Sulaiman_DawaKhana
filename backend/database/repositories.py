@@ -198,6 +198,15 @@ class PredictionRepository(MongoRepository):
     def __init__(self, database: Any) -> None:
         super().__init__(database, "predictions")
 
+    async def save_follow_up(
+        self, prediction_id: str, follow_up: dict[str, Any]
+    ) -> None:
+        result = self.collection.update_one(
+            {"prediction_id": prediction_id}, {"$set": {"follow_up": follow_up}}
+        )
+        if hasattr(result, "__await__"):
+            await result
+
     async def list_for_conversation(
         self, conversation_id: str
     ) -> list[dict[str, Any]]:

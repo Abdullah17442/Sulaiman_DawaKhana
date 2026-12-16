@@ -1,4 +1,4 @@
-from fastapi import APIRouter, File, Request, UploadFile
+from fastapi import APIRouter, File, Form, Request, UploadFile
 from pathlib import PurePath
 
 from backend.api.errors import api_error
@@ -30,6 +30,7 @@ async def predict_text(request: TextPredictionRequest, http_request: Request):
             request.text,
             request.conversation_id,
             features=features,
+            announce=True,
         )
     except ValueError as exc:
         return api_error(422, "SCHEMA_VALIDATION_ERROR", str(exc))
@@ -43,7 +44,7 @@ async def predict_text(request: TextPredictionRequest, http_request: Request):
 @router.post("/image")
 async def predict_image(
     file: UploadFile = File(...),
-    conversation_id: str | None = None,
+    conversation_id: str | None = Form(default=None),
     http_request: Request = None,
 ):
     accepted_types = {"image/jpeg", "image/png", "image/webp"}
@@ -71,6 +72,7 @@ async def predict_image(
             file.content_type or "",
             conversation_id,
             filename=filename,
+            announce=True,
         )
     except ValueError as exc:
         return api_error(422, "SCHEMA_VALIDATION_ERROR", str(exc))

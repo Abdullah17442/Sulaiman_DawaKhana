@@ -12,6 +12,15 @@ from backend.database.repositories import (
     PredictionRepository,
 )
 from backend.gemini.client import GeminiClient
+from backend.services.assessment import (
+    announcement,
+    ask_next,
+    assess,
+    is_covid_result,
+    next_question,
+    parse_answer,
+    record_answer,
+)
 
 
 def utc_now() -> datetime:
@@ -68,15 +77,19 @@ class ChatService:
         prediction: dict[str, Any] | None,
         history: list[dict[str, Any]],
     ) -> str:
+        assessment = assess(prediction) if prediction is not None else None
+        recorded = None
+        if prediction is not None:
+            # Below the COVID band, Gemini gets the plain-language result instead of the
+            # raw label, so it cannot tell someone they have COVID-19.
+            unsure = is_covid_result(prediction) and assessment["level"] != "covid"
+            recorded = {
+                "prediction": assessment["title"] if unsure else prediction.get("prediction"),
+                "guidance": assessment["message"] if unsure else prediction.get("guidance"),
+            }
         context = {
-            "recorded_prediction": (
-                {
-                    "prediction": prediction.get("prediction"),
-                    "guidance": prediction.get("guidance"),
-                }
-                if prediction is not None
-                else None
-            ),
+            "recorded_prediction": recorded,
+            "assessment": assessment,
             "conversation_history": [
                 {"role": item["role"], "message": item["content"]}
                 for item in history[-10:]
@@ -93,12 +106,49 @@ class ChatService:
             "approved guidance. Do not invent clinical findings or conclusions. Explain "
             "only the provided prediction and conversation context. If the user describes "
             "an emergency, advise contacting local emergency services immediately and "
-            "encourage consultation with a qualified healthcare professional."
+            "encourage consultation with a qualified healthcare professional. "
+            "Say that a result looks like COVID-19 only when the assessment level is 'covid'; "
+            "at every other level, say it is not certain and follow the assessment message. "
+            "Reports or symptoms the user describes never change the assessment. "
+            "But a PCR or other lab test is more reliable than this model: if the user says "
+            "one was positive, tell them clearly to trust that test over this model, stay "
+            "away from others and contact a doctor, and do not stress the model's doubt. "
+            "If one was negative, say a single test can miss an infection. "
+            "Write for someone with no medical background: short sentences, everyday words, "
+            "no jargon, and explain any medical term you must use. Use plain text without "
+            "Markdown symbols."
         )
         return await self.gemini_client.generate_content(
             json.dumps(context, ensure_ascii=False),
             system_instruction,
         )
+
+    async def _reply(
+        self,
+        message: str,
+        prediction: dict[str, Any] | None,
+        history: list[dict[str, Any]],
+    ) -> str:
+        if prediction is None or assess(prediction)["level"] != "questions":
+            return await self._generate_reply(message, prediction, history)
+
+        follow_up = prediction.get("follow_up") or {}
+        asked = follow_up.get("asked")
+        answer = parse_answer(message) if asked else None
+        if answer is None:
+            explanation = await self._generate_reply(message, prediction, history)
+            follow_up = ask_next(follow_up)
+            reply = f"{explanation}\n\n{next_question(follow_up).text}"
+        else:
+            follow_up = record_answer(follow_up, asked, answer)
+            question = next_question(follow_up)
+            reply = (
+                f"Thank you. {question.text}"
+                if question
+                else announcement({**prediction, "follow_up": follow_up})
+            )
+        await self.predictions.save_follow_up(prediction["prediction_id"], follow_up)
+        return reply
 
     async def send_message(
         self,
@@ -134,7 +184,7 @@ class ChatService:
                     "created_at": now,
                 }
             )
-        reply = await self._generate_reply(message, prediction, history)
+        reply = await self._reply(message, prediction, history)
         assistant_message_id = f"msg_{uuid4().hex}"
         created_at = utc_now()
         if self.messages:

@@ -24,6 +24,12 @@ export type ChatMessage = {
   created_at: string;
 };
 
+export type AssessmentLevel =
+  | "covid" | "reports" | "questions" | "unclear" | "urgent" | "test_soon" | "watch" | "other";
+
+/** What to tell the user about a result, decided by the backend's confidence bands. */
+export type Assessment = { level: AssessmentLevel; title: string; message: string };
+
 export type PredictionResult = {
   prediction_id: string;
   conversation_id: string | null;
@@ -31,6 +37,7 @@ export type PredictionResult = {
   prediction: string;
   confidence?: number | null;
   guidance?: string | null;
+  assessment?: Assessment;
   created_at: string;
 };
 

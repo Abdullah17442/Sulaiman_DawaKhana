@@ -9,6 +9,7 @@ from backend.database.repositories import (
 )
 from backend.gemini.client import GeminiClientError
 from backend.schemas.chat import ChatMessageRequest
+from backend.services.assessment import assess
 from backend.services.chat_service import ChatService, PredictionNotFoundError
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -87,6 +88,7 @@ async def get_conversation(conversation_id: str, http_request: Request):
             "prediction": item["prediction"],
             "confidence": item.get("confidence"),
             "guidance": item.get("guidance"),
+            "assessment": assess(item),
             "created_at": item["created_at"],
         }
         for item in predictions

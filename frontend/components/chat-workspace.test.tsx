@@ -146,6 +146,19 @@ describe("ChatWorkspace", () => {
     expect(link.getAttribute("href")).toBe("/chat");
   });
 
+  it("asks follow-ups about the newest result when the service lists results newest first", async () => {
+    const [older] = phase0Fixtures.conversation.predictions ?? [];
+    const newer = { ...older, prediction_id: "pred_newer", created_at: "2026-12-11T08:30:00Z" };
+    holder.api.getConversation = async () => ({ ...phase0Fixtures.conversation, predictions: [newer, older] });
+    const sendMessage = vi.fn<ApiClient["sendMessage"]>(never);
+    holder.api.sendMessage = sendMessage;
+    render(<ChatWorkspace conversationId={phase0Fixtures.conversation.conversation_id} />);
+
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Can you explain this result?" }));
+
+    expect(sendMessage.mock.calls[0][0].prediction_id).toBe("pred_newer");
+  });
+
   it("shows a new image result in the results panel next to the chat", async () => {
     render(<ChatWorkspace />);
     await userEvent.setup().upload(
@@ -155,6 +168,46 @@ describe("ChatWorkspace", () => {
 
     const panel = screen.getByRole("region", { name: "Model results" });
     expect(await within(panel).findByText("Image model result")).toBeTruthy();
+  });
+
+  it("offers answer buttons while the result depends on follow-up questions, then shows the outcome", async () => {
+    const { conversation } = phase0Fixtures;
+    const withLevel = (level: "questions" | "watch", title: string) => ({
+      ...conversation,
+      predictions: [{ ...conversation.predictions![0], assessment: { level, title, message: "Details." } }],
+    });
+    holder.api.getConversation = vi.fn<ApiClient["getConversation"]>()
+      .mockResolvedValueOnce(withLevel("questions", "We're not sure yet"))
+      .mockResolvedValue(withLevel("watch", "Keep an eye on how you feel"));
+    const sendMessage = vi.fn<ApiClient["sendMessage"]>().mockResolvedValue(phase0Fixtures.chatReply);
+    holder.api.sendMessage = sendMessage;
+    render(<ChatWorkspace conversationId={conversation.conversation_id} />);
+
+    expect(await screen.findByRole("button", { name: "Not sure" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "What should I do next?" })).toBeNull();
+    await userEvent.setup().click(screen.getByRole("button", { name: "No" }));
+
+    expect(sendMessage.mock.calls[0][0].message).toBe("No");
+    expect(await screen.findByText("Keep an eye on how you feel")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Not sure" })).toBeNull();
+  });
+
+  it("shows the assistant's message about an image added to an open conversation", async () => {
+    const { conversation, imagePrediction } = phase0Fixtures;
+    const announcement = { ...conversation.messages[1], message_id: "msg_new", message: "We need a bit more information." };
+    holder.api.getConversation = vi.fn<ApiClient["getConversation"]>()
+      .mockResolvedValueOnce(conversation)
+      .mockResolvedValue({ ...conversation, messages: [...conversation.messages, announcement] });
+    holder.api.predictImage = async () => imagePrediction;
+    render(<ChatWorkspace conversationId={conversation.conversation_id} />);
+    await screen.findByText(conversation.messages[0].message);
+
+    await userEvent.setup().upload(
+      screen.getByLabelText("Choose an image to analyze"),
+      new File([new Uint8Array(3)], "scan.png", { type: "image/png" }),
+    );
+
+    expect(await screen.findByText("We need a bit more information.")).toBeTruthy();
   });
 
   it("warns that results are sample data only when running on mock data", () => {
