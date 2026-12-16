@@ -28,6 +28,18 @@ The real backend is the default. Set `NEXT_PUBLIC_USE_MOCK_API=true` in `.env.lo
 
 Run `npm test` for the service and component tests.
 
+## Test-report extraction
+
+The chat UI includes a separate **Add test report** action. Supported formats
+are PDF, JPEG, PNG, and WebP, with a 15 MB default limit. The frontend sends
+the file to `POST /api/v1/documents/extract` and displays extracted text for
+review. Document extraction is separate from image/text COVID-19 prediction;
+it does not create a model prediction or diagnosis.
+
+Mock mode returns a sample extracted report so the upload flow can be tested
+without the backend. Configure `NEXT_PUBLIC_USE_MOCK_API=true` as described
+above.
+
 ## Deploy to Vercel
 
 1. Import the GitHub repository in Vercel and set **Root Directory** to `frontend`. Vercel detects Next.js; leave the build and install commands at their defaults.

@@ -5,6 +5,7 @@ import type {
   ChatReply,
   Conversation,
   DeleteConversationResult,
+  ExtractedDocument,
   HealthStatus,
   History,
   PredictionResult,
@@ -79,6 +80,13 @@ export const apiClient = {
     body.append("file", file);
     if (conversationId) body.append("conversation_id", conversationId);
     return request<PredictionResult>("/api/v1/predict/image", { method: "POST", body });
+  },
+
+  extractDocument(file: File, conversationId?: string) {
+    const body = new FormData();
+    body.append("file", file);
+    if (conversationId) body.append("conversation_id", conversationId);
+    return request<ExtractedDocument>("/api/v1/documents/extract", { method: "POST", body });
   },
 
   getHistory(conversationId: string) {

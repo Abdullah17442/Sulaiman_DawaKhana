@@ -45,5 +45,20 @@ Run the unit tests with:
 py -3.13 -m unittest discover -v
 ```
 
+## Test-report OCR and document extraction
+
+The `POST /api/v1/documents/extract` endpoint accepts PDF, JPEG, PNG, and WebP
+documents up to 15 MB by default. PDFs with embedded text are extracted locally
+with `pypdf`.
+
+Image OCR and scanned-PDF OCR first use Tesseract when it is installed and
+available in `PATH`. If Tesseract is unavailable, configure `GEMINI_API_KEY` in
+the backend environment to use Gemini OCR fallback. The OCR fallback must not
+produce or alter medical predictions.
+
+Override limits with `MAX_DOCUMENT_SIZE_BYTES`. Document extraction does not
+run a COVID-19 model and should be treated only as text extraction; extracted
+text requires user review and must not be presented as a diagnosis.
+
 The MongoDB password appears in the supplied installation guide. Rotate that credential
 before using it outside this local connectivity check.

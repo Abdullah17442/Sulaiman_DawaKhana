@@ -7,7 +7,13 @@
  */
 import { phase0Fixtures } from "@/fixtures/phase0";
 import { ApiClientError, type ApiClient } from "@/services/api-client";
-import type { ApiErrorDetail, ChatMessage, Conversation, PredictionResult } from "@/types/api";
+import type {
+  ApiErrorDetail,
+  ChatMessage,
+  Conversation,
+  ExtractedDocument,
+  PredictionResult,
+} from "@/types/api";
 
 type MockOptions = {
   /** Simulated network delay in milliseconds. */
@@ -18,6 +24,8 @@ type MockOptions = {
 const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 /** Mirrors the backend's default MAX_IMAGE_SIZE_BYTES. */
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const ACCEPTED_DOCUMENT_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
 
 const MOCK_REPLY =
   "This is a mock reply from the Phase 0 fixtures. The real assistant will explain model results " +
@@ -136,6 +144,29 @@ export function createMockApiClient({ latencyMs = 400 }: MockOptions = {}): ApiC
         fail(413, "FILE_TOO_LARGE", "The uploaded image exceeds the maximum allowed size.");
       }
       return addPrediction(phase0Fixtures.imagePrediction, conversationId);
+    },
+
+    async extractDocument(file, conversationId) {
+      await delay();
+      if (!ACCEPTED_DOCUMENT_TYPES.includes(file.type)) {
+        fail(415, "UNSUPPORTED_MEDIA_TYPE", "Only PDF, JPEG, PNG, and WebP documents are supported.");
+      }
+      if (file.size > MAX_DOCUMENT_BYTES) {
+        fail(413, "FILE_TOO_LARGE", "The uploaded document exceeds the maximum allowed size.");
+      }
+      const result: ExtractedDocument = {
+        document_id: nextId("doc"),
+        conversation_id: conversationId ?? null,
+        extracted_text: "Lab Report\nHemoglobin 12.5 g/dL",
+        source: {
+          filename: file.name,
+          content_type: file.type,
+          file_size: file.size,
+          page_count: 1,
+          extraction_method: "ocr",
+        },
+      };
+      return structuredClone(result);
     },
 
     async getHistory(conversationId) {

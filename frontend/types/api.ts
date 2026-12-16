@@ -67,3 +67,16 @@ export type DeleteConversationResult = {
 };
 
 export type HealthStatus = { status: string; service: string };
+
+export type ExtractedDocument = {
+  document_id: string;
+  conversation_id: string | null;
+  extracted_text: string;
+  source: {
+    filename: string;
+    content_type: string;
+    file_size: number;
+    page_count: number;
+    extraction_method: "pdf_text" | "ocr";
+  };
+};

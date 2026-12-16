@@ -270,7 +270,51 @@ DELETE /api/v1/chat/conv_abc123
 
 Joint decision required: confirm whether deletion also removes associated messages, predictions, and uploaded-file metadata, and whether stored image files (if any) are physically deleted. The API must return a consistent not-found response for an unknown ID.
 
-## 5.7 Health check
+## 5.7 Test-report document extraction
+
+**POST /api/v1/documents/extract**
+
+Purpose: accept a PDF or image test report and extract visible text without running the COVID-19 prediction models. PDFs with embedded text use PDF text extraction; scanned PDFs and images use OCR. This endpoint does not classify the report or create a prediction.
+
+| **Request property** | **Type** | **Required** | **Description** |
+|---|---|---|---|
+| file | File (multipart) | Yes | PDF, JPEG, PNG, or WebP test report. Maximum size: 15 MB by default. |
+| conversation_id | string | No | Optional existing conversation reference for API correlation. |
+
+```http
+POST /api/v1/documents/extract
+Content-Type: multipart/form-data
+```
+
+```json
+{
+  "data": {
+    "document_id": "doc_123",
+    "conversation_id": "conv_abc123",
+    "extracted_text": "Hemoglobin: 12.5 g/dL\nPlatelets: 250",
+    "source": {
+      "filename": "blood-report.pdf",
+      "content_type": "application/pdf",
+      "file_size": 245120,
+      "page_count": 2,
+      "extraction_method": "pdf_text"
+    }
+  }
+}
+```
+
+`extraction_method` is `pdf_text` when text is read from a PDF or `ocr` when OCR is used. The API validates file type and size before extraction.
+
+| **Status** | **Code** | **Use** |
+|---|---|---|
+| 413 | `FILE_TOO_LARGE` | Document exceeds the configured maximum. |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | Content type is not PDF, JPEG, PNG, or WebP. |
+| 422 | `DOCUMENT_UNREADABLE` | The file is malformed or cannot be decoded. |
+| 503 | `AI_SERVICE_UNAVAILABLE` | OCR is unavailable because neither Tesseract nor configured Gemini OCR can process the file. |
+
+Extracted text is untrusted document content. Do not interpret it as a diagnosis, send it to a model as clinical advice, or persist it without a documented privacy decision. The frontend should present extracted text for the user to review.
+
+## 5.8 Health check
 
 **GET /api/v1/health**
 

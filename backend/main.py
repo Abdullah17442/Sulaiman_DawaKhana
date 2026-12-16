@@ -9,6 +9,7 @@ from pymongo import AsyncMongoClient
 from pymongo.errors import PyMongoError
 
 from backend.api.chat import router as chat_router
+from backend.api.documents import router as documents_router
 from backend.api.errors import validation_exception_handler
 from backend.api.health import router as health_router
 from backend.api.predict import router as prediction_router
@@ -55,6 +56,7 @@ app.add_exception_handler(RequestValidationError, validation_exception_handler)
 app.include_router(health_router, prefix="/api/v1")
 app.include_router(prediction_router, prefix="/api/v1")
 app.include_router(chat_router, prefix="/api/v1")
+app.include_router(documents_router, prefix="/api/v1")
 
 
 @app.get("/")

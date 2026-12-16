@@ -20,6 +20,7 @@ class Settings:
     gemini_model: str = "gemini-2.0-flash"
     gemini_timeout_ms: int = 20_000
     max_image_size_bytes: int = 10 * 1024 * 1024
+    max_document_size_bytes: int = 15 * 1024 * 1024
 
 
 @lru_cache
@@ -38,5 +39,8 @@ def get_settings() -> Settings:
         gemini_timeout_ms=int(os.getenv("GEMINI_TIMEOUT_MS", "20000")),
         max_image_size_bytes=int(
             os.getenv("MAX_IMAGE_SIZE_BYTES", str(10 * 1024 * 1024))
+        ),
+        max_document_size_bytes=int(
+            os.getenv("MAX_DOCUMENT_SIZE_BYTES", str(15 * 1024 * 1024))
         ),
     )

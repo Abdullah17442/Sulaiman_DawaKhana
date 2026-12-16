@@ -7,6 +7,7 @@ import { api as apiClient, ApiClientError, isMockApi } from "@/services";
 import { describeError } from "@/services/error-message";
 import type { ChatMessage, Conversation, PredictionResult } from "@/types/api";
 import { ImageUpload } from "@/components/image-upload";
+import { DocumentUpload } from "@/components/document-upload";
 import { MessageComposer } from "@/components/message-composer";
 import { MessageList } from "@/components/message-list";
 import { ResultsPanel } from "@/components/results-panel";
@@ -33,7 +34,7 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
   const [predictions, setPredictions] = useState<PredictionResult[]>([]);
   const [loadedConversationId, setLoadedConversationId] = useState<string | null>(initialConversationId ? null : "");
   const loadingHistory = Boolean(initialConversationId && loadedConversationId !== initialConversationId);
-  const [pending, setPending] = useState<"reply" | "image" | null>(null);
+  const [pending, setPending] = useState<"reply" | "image" | "document" | null>(null);
   const busy = pending !== null || loadingHistory;
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
@@ -130,6 +131,30 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
     }
   }, [conversationId, initialConversationId, refresh, router]);
 
+  const uploadDocument = useCallback(async (file: File) => {
+    setPending("document");
+    setError("");
+    try {
+      const result = await apiClient.extractDocument(file, conversationId);
+      setMessages((current) => [
+        ...current,
+        {
+          message_id: `document-${result.document_id}`,
+          role: "assistant",
+          message: result.extracted_text
+            ? `Extracted text from ${result.source.filename}:\n\n${result.extracted_text}`
+            : `No text could be extracted from ${result.source.filename}.`,
+          message_type: "guidance",
+          created_at: new Date().toISOString(),
+        },
+      ]);
+    } catch (cause: unknown) {
+      setError(describeError(cause, "The test report could not be processed."));
+    } finally {
+      setPending(null);
+    }
+  }, [conversationId]);
+
   return (
     <section className="chat-shell" aria-labelledby="chat-title">
       <header className="chat-heading">
@@ -166,7 +191,11 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
           )}
           {pending && (
             <p className="activity-indicator" role="status">
-              {pending === "reply" ? "Assistant is replying…" : "Analyzing image…"}
+              {pending === "reply"
+                ? "Assistant is replying…"
+                : pending === "document"
+                  ? "Extracting test report text…"
+                  : "Analyzing image…"}
             </p>
           )}
           {error && (
@@ -177,6 +206,7 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
             </div>
           )}
           <ImageUpload disabled={busy || notFound} onUpload={uploadImage} />
+          <DocumentUpload disabled={busy || notFound} onUpload={uploadDocument} />
           <MessageComposer disabled={busy || notFound} onSend={sendMessage} />
         </section>
         <ResultsPanel predictions={predictions} />

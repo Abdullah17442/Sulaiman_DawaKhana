@@ -1,0 +1,81 @@
+from pathlib import PurePath
+from uuid import uuid4
+
+from fastapi import APIRouter, File, Form, Request, UploadFile
+
+from backend.api.errors import api_error
+from backend.config import get_settings
+from backend.services.document_extraction_service import DocumentExtractionService
+
+
+router = APIRouter(prefix="/documents", tags=["documents"])
+
+ACCEPTED_DOCUMENT_TYPES = {
+    "application/pdf",
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+}
+
+
+@router.post("/extract")
+async def extract_document(
+    file: UploadFile = File(...),
+    conversation_id: str | None = Form(default=None),
+    http_request: Request = None,
+):
+    if file.content_type not in ACCEPTED_DOCUMENT_TYPES:
+        return api_error(
+            415,
+            "UNSUPPORTED_MEDIA_TYPE",
+            "Only PDF, JPEG, PNG, and WebP documents are supported.",
+        )
+
+    data = await file.read(get_settings().max_document_size_bytes + 1)
+    if len(data) > get_settings().max_document_size_bytes:
+        return api_error(
+            413,
+            "FILE_TOO_LARGE",
+            "The uploaded document exceeds the maximum allowed size.",
+        )
+
+    filename = PurePath(file.filename or "document").name
+    try:
+        settings = get_settings()
+        service = DocumentExtractionService(gemini_api_key=settings.gemini_api_key)
+        if file.content_type == "application/pdf":
+            extracted = service.extract_pdf(data)
+        else:
+            extracted = service.extract_image(data, file.content_type or "")
+    except RuntimeError as exc:
+        return api_error(
+            503,
+            "AI_SERVICE_UNAVAILABLE",
+            str(exc),
+        )
+    except ValueError as exc:
+        return api_error(
+            422,
+            "DOCUMENT_UNREADABLE",
+            str(exc),
+        )
+    except Exception:
+        return api_error(
+            422,
+            "DOCUMENT_UNREADABLE",
+            "The uploaded document could not be read.",
+        )
+
+    return {
+        "data": {
+            "document_id": f"doc_{uuid4().hex}",
+            "conversation_id": conversation_id,
+            "extracted_text": extracted["extracted_text"],
+            "source": {
+                "filename": filename,
+                "content_type": file.content_type,
+                "file_size": len(data),
+                **extracted["source"],
+            },
+        }
+    }
