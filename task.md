@@ -210,13 +210,12 @@ covid-ai-chatbot/
 │   ├── gemini/                        # Gemini API integration
 │   ├── database/                      # MongoDB connection/repositories
 │   ├── schemas/                       # Pydantic schemas
-│   └── config/                        # Environment configuration
+│   ├── config/                        # Environment configuration
+│   └── .env                           # Backend secrets/configuration
 │
 ├── trained_models/
 │   ├── covid_image_model/             # Image model weights
 │   └── covid_text_model/              # Text model weights
-│
-└── .env                               # Backend secrets/configuration
 ```
 
 ## 9. Important Implementation Considerations

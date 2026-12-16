@@ -3,17 +3,17 @@
 Safe to run repeatedly: missing collections are created, existing ones get
 their validator refreshed, and indexes that already exist are left alone.
 
-Usage (MONGODB_URI must be set in the environment):
+Usage: reads MONGODB_URI from the process environment or backend/.env.
 
     python -m backend.database.setup
 """
 
 import asyncio
-import os
 from typing import Any
 
 from pymongo import AsyncMongoClient
 
+from backend.config.settings import get_settings
 from backend.database.schema import COLLECTION_INDEXES, COLLECTION_VALIDATORS
 
 DATABASE_NAME = "covid_ai_chatbot"
@@ -39,7 +39,7 @@ async def init_database(db: Any) -> None:
 
 
 async def main() -> None:
-    mongodb_uri = os.environ.get("MONGODB_URI")
+    mongodb_uri = get_settings().mongodb_uri
     if not mongodb_uri:
         raise SystemExit("MONGODB_URI must be set before running the database setup")
 

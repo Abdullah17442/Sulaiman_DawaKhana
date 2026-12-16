@@ -1,7 +1,12 @@
 import unittest
-from unittest.mock import AsyncMock, MagicMock
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
-from backend.database.schema import COLLECTION_INDEXES, COLLECTION_VALIDATORS
+from backend.database.schema import (
+    COLLECTED_VALUE_FIELDS,
+    COLLECTION_INDEXES,
+    COLLECTION_VALIDATORS,
+)
 from backend.database.setup import DATABASE_NAME, init_database
 
 
@@ -64,6 +69,32 @@ class SchemaDefinitionTests(unittest.TestCase):
             schema = COLLECTION_VALIDATORS[name]["$jsonSchema"]
             self.assertEqual(set(schema["required"]), fields, name)
 
+    def test_collected_values_is_optional_and_type_only(self) -> None:
+        schema = COLLECTION_VALIDATORS["conversations"]["$jsonSchema"]
+        self.assertNotIn("collected_values", schema["required"])
+        collected_values = schema["properties"]["collected_values"]
+        self.assertEqual(collected_values["bsonType"], "object")
+        self.assertNotIn("additionalProperties", collected_values)
+
+        properties = collected_values["properties"]
+        self.assertEqual(
+            set(properties) - {"confirmation_status"},
+            set(COLLECTED_VALUE_FIELDS),
+        )
+        self.assertEqual(
+            properties["sex"]["bsonType"],
+            ["string", "int", "long", "double", "null"],
+        )
+        self.assertEqual(
+            properties["age"]["bsonType"],
+            ["double", "int", "long", "null"],
+        )
+        self.assertEqual(properties["confirmation_status"], {"bsonType": "string"})
+        for field in COLLECTED_VALUE_FIELDS:
+            self.assertNotIn("minimum", properties[field])
+            self.assertNotIn("maximum", properties[field])
+            self.assertNotIn("enum", properties[field])
+
     def test_enumerations_match_db_structure(self) -> None:
         def props(name: str) -> dict:
             return COLLECTION_VALIDATORS[name]["$jsonSchema"]["properties"]
@@ -100,6 +131,32 @@ class SchemaDefinitionTests(unittest.TestCase):
 
 
 class InitDatabaseTests(unittest.IsolatedAsyncioTestCase):
+    async def test_main_reads_mongodb_uri_from_central_settings(self) -> None:
+        from backend.database import setup
+
+        database = MagicMock()
+        database.list_collection_names = AsyncMock(return_value=["conversations"])
+        client = MagicMock()
+        client.__getitem__.return_value = database
+        client.close = AsyncMock()
+
+        with (
+            patch.object(
+                setup,
+                "get_settings",
+                return_value=SimpleNamespace(mongodb_uri="mongodb://from-settings"),
+            ),
+            patch.object(setup, "AsyncMongoClient", return_value=client) as client_factory,
+            patch.object(setup, "init_database", new_callable=AsyncMock),
+        ):
+            await setup.main()
+
+        client_factory.assert_called_once_with(
+            "mongodb://from-settings",
+            serverSelectionTimeoutMS=5000,
+        )
+        client.close.assert_awaited_once()
+
     async def test_creates_missing_collections_with_validators(self) -> None:
         db = make_fake_db(existing=[])
 
@@ -127,6 +184,24 @@ class InitDatabaseTests(unittest.IsolatedAsyncioTestCase):
                 "validationLevel": "strict",
                 "validationAction": "error",
             }
+        )
+
+    async def test_refreshes_conversation_validator_on_existing_collection(self) -> None:
+        db = make_fake_db(existing=["conversations"])
+
+        await init_database(db)
+
+        db.command.assert_any_await(
+            {
+                "collMod": "conversations",
+                "validator": COLLECTION_VALIDATORS["conversations"],
+                "validationLevel": "strict",
+                "validationAction": "error",
+            }
+        )
+        self.assertNotIn(
+            "conversations",
+            {call.args[0] for call in db.create_collection.await_args_list},
         )
 
     async def test_creates_every_index(self) -> None:
