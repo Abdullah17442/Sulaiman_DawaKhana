@@ -7,15 +7,17 @@ interpreter selected in VS Code. For Python 3.13:
 py -3.13 -m pip install -r requirements.txt
 ```
 
-Put the complete Atlas URI in the project-root `.env` file as `MONGODB_URI=...`.
+Put `MONGODB_URI=...` and `GEMINI_API_KEY=...` in `backend/.env`. The backend
+loads this file relative to its source location, regardless of the current
+working directory. Existing process environment variables take precedence.
 Do not leave template placeholders in the URI or commit `.env`; Git ignores it.
 The cluster hostname shown in the supplied guide is `cluster0.174prf0.mongodb.net`.
-Clear any stale `MONGODB_URI` from the current PowerShell session so it does not
-override `.env`, then start the API:
+Clear any stale `MONGODB_URI` from the current PowerShell session if you want
+the value in `backend/.env` to take effect, then start the API from the project root:
 
 ```powershell
 Remove-Item Env:MONGODB_URI -ErrorAction SilentlyContinue
-py -3.13 -m uvicorn backend.main:app --reload --env-file .env
+py -3.13 -m uvicorn backend.main:app --reload
 ```
 
 Open `http://127.0.0.1:8000/` or `http://127.0.0.1:8000/ping-db`. A successful
@@ -25,7 +27,13 @@ Connection errors return HTTP 503.
 The API contract health endpoint is available at
 `http://127.0.0.1:8000/api/v1/health`.
 
-Initialize the MongoDB collections after setting `MONGODB_URI`:
+Configure Gemini for chat on the backend with `GEMINI_API_KEY`. The optional
+`GEMINI_MODEL` setting defaults to `gemini-2.0-flash`; `GEMINI_TIMEOUT_MS`
+defaults to `20000` milliseconds. Keep these values in the backend environment,
+never in frontend configuration. Missing credentials and provider outages return
+a safe service-unavailable error; provider timeouts return HTTP 504.
+
+Initialize the MongoDB collections using the same `backend/.env` file:
 
 ```powershell
 py -3.13 -m backend.database.setup

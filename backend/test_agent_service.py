@@ -1,0 +1,364 @@
+import os
+import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+from backend.config.settings import Settings, get_settings
+from backend.gemini.client import GeminiClientError, GeminiConfigurationError
+from backend.preprocessing.text_preprocessing import TEXT_FEATURE_NAMES
+from backend.services.agent_service import AgentService, CONFIRMATION_MARKER
+
+
+class FakeTool:
+    def __init__(self, function):
+        self.name = function.__name__
+        self.function = function
+
+
+class FakeEvent:
+    def __init__(self, text=None, function_calls=None):
+        parts = [SimpleNamespace(text=text)] if text is not None else []
+        self.content = SimpleNamespace(parts=parts)
+        self.function_calls = function_calls or []
+
+    def get_function_calls(self):
+        return self.function_calls
+
+    def is_final_response(self):
+        return True
+
+
+class FakeRunner:
+    def __init__(self, agent, steps=(), reply="I can help with that.", unknown=None):
+        self.agent = agent
+        self.steps = steps
+        self.reply = reply
+        self.unknown = unknown
+        self.tool_results = []
+
+    async def run_async(self, **kwargs):
+        tool_by_name = {tool.name: tool.function for tool in self.agent.tools}
+        for name, arguments in self.steps:
+            result = await tool_by_name[name](**arguments)
+            self.tool_results.append((name, result))
+        if self.unknown:
+            yield FakeEvent(function_calls=[SimpleNamespace(name=self.unknown)])
+        yield FakeEvent(text=self.reply)
+
+
+class FakeSessionService:
+    async def create_session(self, **kwargs):
+        self.created_with = kwargs
+        return SimpleNamespace(id="session_1")
+
+
+class FakeConversations:
+    def __init__(self, values=None):
+        self.values = dict(values or {})
+        self.find_by_application_id = AsyncMock(
+            return_value={"conversation_id": "conv_1"}
+        )
+        self.insert = AsyncMock()
+        self.get_collected_values = AsyncMock(side_effect=self.get_values)
+        self.merge_collected_values = AsyncMock(side_effect=self.merge_values)
+        self.confirm_collected_values = AsyncMock(side_effect=self.confirm_values)
+        self.reset_confirmation = AsyncMock(side_effect=self.reset_values)
+        self.touch = AsyncMock()
+
+    async def get_values(self, conversation_id):
+        return dict(self.values)
+
+    async def merge_values(self, conversation_id, fields):
+        self.values.update(fields)
+        self.values["confirmation_status"] = (
+            "awaiting_confirmation"
+            if all(
+                name in self.values and self.values[name] is not None
+                for name in TEXT_FEATURE_NAMES
+            )
+            else "collecting"
+        )
+        return dict(self.values)
+
+    async def confirm_values(self, conversation_id):
+        if self.values.get("confirmation_status") != "awaiting_confirmation":
+            return False
+        self.values["confirmation_status"] = "confirmed"
+        return True
+
+    async def reset_values(self, conversation_id):
+        self.values["confirmation_status"] = (
+            "awaiting_confirmation"
+            if all(
+                name in self.values and self.values[name] is not None
+                for name in TEXT_FEATURE_NAMES
+            )
+            else "collecting"
+        )
+        return True
+
+
+class FakeMessages:
+    def __init__(self, history=None):
+        self.history = history or []
+        self.list_for_conversation = AsyncMock(return_value=self.history)
+        self.insert = AsyncMock()
+
+
+class FakePredictions:
+    def __init__(self, document=None):
+        self.document = document
+        self.find_by_application_id = AsyncMock(
+            side_effect=self.find_prediction
+        )
+
+    async def find_prediction(self, field, prediction_id):
+        if self.document and self.document.get(field) == prediction_id:
+            return dict(self.document)
+        return None
+
+
+class AgentServiceTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.values = {name: 1.0 for name in TEXT_FEATURE_NAMES}
+        self.values["sex"] = "female"
+        self.settings = Settings(
+            gemini_api_key="test-key",
+            google_api_key="test-key",
+            gemini_timeout_ms=20000,
+        )
+        self.conversations = FakeConversations()
+        self.messages = FakeMessages()
+        self.predictions = FakePredictions()
+        self.prediction_service = SimpleNamespace(predict_text=AsyncMock())
+        self.runner = None
+
+    def make_service(self, *, steps=(), reply="I can help with that.", unknown=None):
+        def make_runner(**kwargs):
+            self.runner = FakeRunner(
+                kwargs["agent"], steps=steps, reply=reply, unknown=unknown
+            )
+            return self.runner
+
+        return AgentService(
+            object(),
+            conversations=self.conversations,
+            messages=self.messages,
+            predictions=self.predictions,
+            prediction_service=self.prediction_service,
+            settings_provider=lambda: self.settings,
+            agent_factory=lambda **kwargs: SimpleNamespace(**kwargs),
+            runner_factory=make_runner,
+            session_service_factory=FakeSessionService,
+            function_tool_factory=FakeTool,
+        )
+
+    async def test_missing_values_get_follow_up_without_prediction(self):
+        service = self.make_service(reply="Please share your sex and age.")
+
+        response = await service.send_message("I have a lab report.", "conv_1")
+
+        self.assertIn("Please share your sex and age.", response["message"])
+        self.prediction_service.predict_text.assert_not_awaited()
+
+    async def test_confirm_rejected_when_value_changed_in_same_request(self):
+        self.conversations = FakeConversations(
+            {**self.values, "confirmation_status": "awaiting_confirmation"}
+        )
+        self.messages = FakeMessages(
+            [{"role": "assistant", "content": CONFIRMATION_MARKER}]
+        )
+        self.conversations.merge_collected_values.side_effect = (
+            self.conversations.merge_values
+        )
+        service = self.make_service(
+            steps=[
+                ("save_collected_values", {"values": {"age": 34}}),
+                ("confirm_values", {}),
+            ],
+            reply="I updated the values.",
+        )
+
+        await service.send_message("Change the age to 34.", "conv_1")
+
+        confirmation = self.runner.tool_results[1][1]
+        self.assertFalse(confirmation["ok"])
+        self.conversations.confirm_collected_values.assert_not_awaited()
+        self.prediction_service.predict_text.assert_not_awaited()
+
+    async def test_prediction_refused_when_not_confirmed(self):
+        self.conversations = FakeConversations(
+            {**self.values, "confirmation_status": "awaiting_confirmation"}
+        )
+        service = self.make_service(
+            steps=[("predict_text", {})],
+            reply="Please confirm the values first.",
+        )
+
+        await service.send_message("Run the prediction.", "conv_1")
+
+        result = self.runner.tool_results[0][1]
+        self.assertFalse(result["ok"])
+        self.assertEqual(
+            result["error"]["code"],
+            "SCHEMA_VALIDATION_ERROR",
+        )
+        self.prediction_service.predict_text.assert_not_awaited()
+
+    async def test_confirmed_values_run_once_and_recorded_result_is_in_reply(self):
+        self.conversations = FakeConversations(
+            {**self.values, "confirmation_status": "awaiting_confirmation"}
+        )
+        self.messages = FakeMessages(
+            [{"role": "assistant", "content": CONFIRMATION_MARKER}]
+        )
+        stored_prediction = {
+            "prediction_id": "pred_1",
+            "conversation_id": "conv_1",
+            "prediction": "negative",
+            "confidence": 0.82,
+            "guidance": "Use a clinician's assessment.",
+        }
+        self.predictions = FakePredictions(stored_prediction)
+        self.prediction_service.predict_text = AsyncMock(
+            return_value={
+                "prediction_id": "pred_1",
+                "prediction": "negative",
+                "confidence": 0.82,
+                "guidance": "Use a clinician's assessment.",
+            }
+        )
+        service = self.make_service(
+            steps=[("confirm_values", {}), ("predict_text", {})],
+            reply="The recorded result is ready.",
+        )
+
+        response = await service.send_message("CONFIRM", "conv_1")
+
+        authoritative_line = (
+            "Recorded model result: negative; confidence: 0.82; "
+            "guidance: Use a clinician's assessment."
+        )
+        self.assertIn(authoritative_line, response["message"])
+        self.prediction_service.predict_text.assert_awaited_once()
+        self.conversations.reset_confirmation.assert_awaited_once_with("conv_1")
+        self.assertEqual(
+            self.conversations.values["confirmation_status"],
+            "awaiting_confirmation",
+        )
+
+    async def test_changed_value_after_confirmation_resets_status(self):
+        self.conversations = FakeConversations(
+            {**self.values, "confirmation_status": "confirmed"}
+        )
+        service = self.make_service(
+            steps=[("save_collected_values", {"values": {"age": 44}})],
+        )
+
+        await service.send_message("Update my age.", "conv_1")
+
+        self.assertEqual(
+            self.conversations.values["confirmation_status"],
+            "awaiting_confirmation",
+        )
+        self.conversations.confirm_collected_values.assert_not_awaited()
+
+    async def test_invalid_values_are_rejected_and_only_valid_values_are_merged(self):
+        service = self.make_service(
+            steps=[
+                (
+                    "save_collected_values",
+                    {
+                        "values": {
+                            "age": 121,
+                            "sex": "unknown",
+                            "mpv": None,
+                            "leukocytes": -1,
+                            "neutrophilsP": 0,
+                        }
+                    },
+                )
+            ],
+        )
+
+        await service.send_message("Save these values.", "conv_1")
+
+        result = self.runner.tool_results[0][1]
+        self.assertEqual(result["accepted_fields"], {"neutrophilsP": 0.0})
+        self.assertEqual(
+            set(result["rejected_fields"]),
+            {"age", "sex", "mpv", "leukocytes"},
+        )
+        self.assertEqual(result["accepted_fields"], {"neutrophilsP": 0.0})
+        self.conversations.merge_collected_values.assert_awaited_once_with(
+            "conv_1",
+            {"neutrophilsP": 0.0},
+        )
+
+    async def test_unknown_tool_maps_to_internal_error(self):
+        service = self.make_service(unknown="unknown_tool")
+
+        with self.assertRaises(GeminiClientError) as raised:
+            await service.send_message("Do something.", "conv_1")
+
+        self.assertEqual(raised.exception.api_code, "INTERNAL_ERROR")
+
+    async def test_tool_exception_maps_to_internal_error(self):
+        self.conversations.merge_collected_values.side_effect = RuntimeError(
+            "repository failure"
+        )
+        service = self.make_service(
+            steps=[("save_collected_values", {"values": {"age": 44}})]
+        )
+
+        with self.assertRaises(GeminiClientError) as raised:
+            await service.send_message("Save my age.", "conv_1")
+
+        self.assertEqual(raised.exception.api_code, "INTERNAL_ERROR")
+
+    async def test_missing_api_key_uses_existing_configuration_error(self):
+        self.settings = Settings(gemini_api_key=None, google_api_key=None)
+        service = self.make_service()
+
+        with self.assertRaises(GeminiConfigurationError):
+            await service.send_message("Hello.", "conv_1")
+
+        self.assertIsNone(self.runner)
+
+
+class GeminiApiKeyMappingTests(unittest.TestCase):
+    def test_gemini_key_has_priority_and_is_exposed_as_google_key(self):
+        get_settings.cache_clear()
+        try:
+            with patch.dict(
+                os.environ,
+                {
+                    "GEMINI_API_KEY": "gemini-value",
+                    "GOOGLE_API_KEY": "google-value",
+                },
+                clear=True,
+            ), patch("backend.config.settings.load_dotenv"):
+                settings = get_settings()
+                self.assertEqual(settings.gemini_api_key, "gemini-value")
+                self.assertEqual(settings.google_api_key, "gemini-value")
+                self.assertEqual(os.environ["GOOGLE_API_KEY"], "gemini-value")
+        finally:
+            get_settings.cache_clear()
+
+    def test_google_key_is_used_when_gemini_key_is_missing(self):
+        get_settings.cache_clear()
+        try:
+            with patch.dict(
+                os.environ,
+                {"GOOGLE_API_KEY": "google-value"},
+                clear=True,
+            ), patch("backend.config.settings.load_dotenv"):
+                settings = get_settings()
+                self.assertEqual(settings.gemini_api_key, "google-value")
+                self.assertEqual(settings.google_api_key, "google-value")
+        finally:
+            get_settings.cache_clear()
+
+
+if __name__ == "__main__":
+    unittest.main()

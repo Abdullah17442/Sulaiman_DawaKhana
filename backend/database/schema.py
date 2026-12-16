@@ -7,9 +7,18 @@ message length) are deliberately not duplicated here (DB-Structure.md §7).
 
 from typing import Any
 
+from backend.preprocessing.text_preprocessing import TEXT_FEATURE_NAMES
+
 NON_EMPTY_STRING: dict[str, Any] = {"bsonType": "string", "minLength": 1}
 OPTIONAL_STRING: dict[str, Any] = {"bsonType": ["string", "null"]}
 UTC_DATE: dict[str, Any] = {"bsonType": "date"}
+COLLECTED_VALUE_FIELDS = tuple(TEXT_FEATURE_NAMES)
+COLLECTED_VALUE_NUMBER: dict[str, Any] = {
+    "bsonType": ["double", "int", "long", "null"]
+}
+COLLECTED_VALUE_SEX: dict[str, Any] = {
+    "bsonType": ["string", "int", "long", "double", "null"]
+}
 
 
 def _validator(required: list[str], properties: dict[str, Any]) -> dict[str, Any]:
@@ -29,6 +38,20 @@ COLLECTION_VALIDATORS: dict[str, dict[str, Any]] = {
             "conversation_id": NON_EMPTY_STRING,
             "title": OPTIONAL_STRING,
             "session_ref": OPTIONAL_STRING,
+            "collected_values": {
+                "bsonType": "object",
+                "properties": {
+                    **{
+                        name: (
+                            COLLECTED_VALUE_SEX
+                            if name == "sex"
+                            else COLLECTED_VALUE_NUMBER
+                        )
+                        for name in COLLECTED_VALUE_FIELDS
+                    },
+                    "confirmation_status": {"bsonType": "string"},
+                },
+            },
             "created_at": UTC_DATE,
             "updated_at": UTC_DATE,
         },
