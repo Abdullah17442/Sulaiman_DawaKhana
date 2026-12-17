@@ -47,6 +47,8 @@ export type ChatReply = {
   role: "assistant";
   message: string;
   created_at: string;
+  /** Set when the assistant recorded a new model result in this reply. */
+  prediction_id?: string | null;
 };
 
 export type Conversation = {

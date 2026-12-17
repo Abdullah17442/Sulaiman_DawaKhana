@@ -21,6 +21,7 @@ from backend.preprocessing.text_preprocessing import (
     preprocess_text,
 )
 from backend.schemas.prediction import TextPredictionRequest
+from backend.services.assessment import explainable_result
 from backend.services.prediction_service import PredictionService
 
 logger = logging.getLogger(__name__)
@@ -117,6 +118,11 @@ def _public_prediction(prediction: dict[str, Any]) -> dict[str, Any]:
         "confidence": prediction.get("confidence"),
         "guidance": prediction.get("guidance"),
     }
+
+
+def _explained_prediction(prediction: dict[str, Any]) -> dict[str, Any]:
+    """What a tool hands Gemini: never a raw COVID label below the COVID band."""
+    return {"prediction_id": prediction["prediction_id"], **explainable_result(prediction)}
 
 
 def create_agent_tools(
@@ -256,7 +262,10 @@ def create_agent_tools(
         except Exception as exc:
             return _record_exception(context, exc)
 
-        return {"ok": True, "recorded_prediction": context.recorded_prediction}
+        return {
+            "ok": True,
+            "recorded_prediction": _explained_prediction(context.recorded_prediction),
+        }
 
     async def get_prediction(prediction_id: str) -> dict[str, Any]:
         """Read a prediction only when it belongs to this conversation."""
@@ -272,7 +281,7 @@ def create_agent_tools(
                 or prediction.get("conversation_id") != context.conversation_id
             ):
                 return _tool_error("NOT_FOUND", "Prediction not found.")
-            return {"ok": True, "recorded_prediction": _public_prediction(prediction)}
+            return {"ok": True, "recorded_prediction": _explained_prediction(prediction)}
         except Exception as exc:
             return _record_exception(context, exc)
 

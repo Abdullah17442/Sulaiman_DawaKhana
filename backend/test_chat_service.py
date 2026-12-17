@@ -368,7 +368,7 @@ class ChatAPITests(unittest.IsolatedAsyncioTestCase):
         service = MagicMock()
         service.send_message = AsyncMock(side_effect=GeminiTimeoutError())
 
-        with patch("backend.api.chat.ChatService", return_value=service):
+        with patch("backend.api.chat.AgentService", return_value=service):
             response = await send_message(
                 ChatMessageRequest(message="Explain this result."),
                 request,
@@ -378,6 +378,66 @@ class ChatAPITests(unittest.IsolatedAsyncioTestCase):
         body = json.loads(response.body)
         self.assertEqual(body["error"]["code"], "UPSTREAM_TIMEOUT")
         self.assertNotIn("provider", body["error"]["message"].lower())
+
+    async def test_message_without_a_result_is_answered_by_the_agent(self) -> None:
+        request = MagicMock()
+        request.app.state.mongodb_database = object()
+        agent = MagicMock()
+        agent.send_message = AsyncMock(return_value={"message": "Hi, what is your sex and age?"})
+
+        with patch("backend.api.chat.AgentService", return_value=agent):
+            result = await send_message(ChatMessageRequest(message="Hi"), request)
+
+        self.assertEqual(result["data"]["message"], "Hi, what is your sex and age?")
+        agent.send_message.assert_awaited_once_with("Hi", None, None)
+
+    async def test_question_about_a_finished_result_is_answered_by_the_agent(self) -> None:
+        request = MagicMock()
+        request.app.state.mongodb_database = object()
+        agent = MagicMock()
+        agent.send_message = AsyncMock(return_value={"message": "No signs found."})
+        predictions = MagicMock()
+        predictions.find_by_application_id = AsyncMock(
+            return_value={"prediction_id": "pred_1", "conversation_id": "conv_1",
+                          "prediction": "negative", "confidence": 0.8}
+        )
+
+        with (
+            patch("backend.api.chat.AgentService", return_value=agent),
+            patch("backend.api.chat.PredictionRepository", return_value=predictions),
+        ):
+            await send_message(
+                ChatMessageRequest(
+                    message="Explain", conversation_id="conv_1", prediction_id="pred_1"
+                ),
+                request,
+            )
+
+        agent.send_message.assert_awaited_once_with("Explain", "conv_1", "pred_1")
+
+    async def test_answers_to_follow_up_questions_still_go_to_the_chat_service(self) -> None:
+        request = MagicMock()
+        request.app.state.mongodb_database = object()
+        chat = MagicMock()
+        chat.send_message = AsyncMock(return_value={"message": "Thank you."})
+        predictions = MagicMock()
+        predictions.find_by_application_id = AsyncMock(
+            return_value={"prediction_id": "pred_1", "conversation_id": "conv_1",
+                          "prediction": "covid", "confidence": 0.6}
+        )
+
+        with (
+            patch("backend.api.chat.ChatService", return_value=chat),
+            patch("backend.api.chat.PredictionRepository", return_value=predictions),
+        ):
+            await send_message(
+                ChatMessageRequest(
+                    message="yes", conversation_id="conv_1", prediction_id="pred_1"
+                ),
+                request,
+            )
+
+        chat.send_message.assert_awaited_once_with("yes", "conv_1", "pred_1")
 
 
 if __name__ == "__main__":

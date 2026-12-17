@@ -179,10 +179,17 @@ Purpose: send a user message or follow-up question to the chatbot. Team B's Chat
     "message_id": "msg_assistant_002",
     "role": "assistant",
     "message": "I can explain the model output and its limitations...",
-    "created_at": "2026-12-10T08:40:00Z"
+    "created_at": "2026-12-10T08:40:00Z",
+    "prediction_id": null
   }
 }
 ```
+
+- The chat agent (`backend/services/agent_service.py`) answers messages. It reads uploaded reports and the referenced prediction, collects the 22 blood-count values, asks the user to reply CONFIRM, and only then runs the text model.
+
+- While the referenced prediction is at assessment level `questions`, the message is an answer to a fixed follow-up question and is scored by `ChatService` instead.
+
+- `prediction_id` in the response is the ID of a prediction the agent recorded in this reply, or `null`. When it is set, the client should reload the conversation to show the new result.
 
 - Backend persists the user message and assistant response in MongoDB.
 

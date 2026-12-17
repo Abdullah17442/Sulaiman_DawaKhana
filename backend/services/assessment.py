@@ -140,6 +140,18 @@ def assess(prediction: dict[str, Any]) -> dict[str, str]:
     return _result(level, _ASSESSMENTS[level])
 
 
+def explainable_result(prediction: dict[str, Any]) -> dict[str, str | None]:
+    """The result as Gemini may see it.
+
+    Below the COVID band Gemini gets the plain-language result instead of the raw
+    label, so it cannot tell someone they have COVID-19.
+    """
+    assessment = assess(prediction)
+    if is_covid_result(prediction) and assessment["level"] != "covid":
+        return {"prediction": assessment["title"], "guidance": assessment["message"]}
+    return {"prediction": prediction.get("prediction"), "guidance": prediction.get("guidance")}
+
+
 def _outcome(answers: dict[str, str]) -> str:
     if answers.get("warning_signs") == "yes":
         return "urgent"

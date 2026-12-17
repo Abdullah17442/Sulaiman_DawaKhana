@@ -222,6 +222,25 @@ describe("ChatWorkspace", () => {
     expect(screen.queryByRole("button", { name: "Not sure" })).toBeNull();
   });
 
+  it("shows a result the assistant recorded from typed blood values, with its answer buttons", async () => {
+    const { conversation } = phase0Fixtures;
+    const recorded = {
+      ...conversation.predictions![0],
+      prediction_id: "pred_agent",
+      assessment: { level: "questions" as const, title: "We're not sure yet", message: "Details." },
+    };
+    holder.api.getConversation = vi.fn<ApiClient["getConversation"]>()
+      .mockResolvedValueOnce({ ...conversation, predictions: [] })
+      .mockResolvedValue({ ...conversation, predictions: [recorded] });
+    holder.api.sendMessage = async () => ({ ...phase0Fixtures.chatReply, prediction_id: "pred_agent" });
+    render(<ChatWorkspace conversationId={conversation.conversation_id} />);
+    await screen.findByText(conversation.messages[0].message);
+
+    await typeMessage("CONFIRM");
+
+    expect(await screen.findByRole("button", { name: "Not sure" })).toBeTruthy();
+  });
+
   it("shows the assistant's message about an image added to an open conversation", async () => {
     const { conversation, imagePrediction } = phase0Fixtures;
     const announcement = { ...conversation.messages[1], message_id: "msg_new", message: "We need a bit more information." };

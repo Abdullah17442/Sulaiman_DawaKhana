@@ -10,10 +10,27 @@ from backend.database.repositories import (
 )
 from backend.gemini.client import GeminiClientError
 from backend.schemas.chat import ChatMessageRequest
+from backend.services.agent_service import AgentService
 from backend.services.assessment import assess
 from backend.services.chat_service import ChatService, PredictionNotFoundError
 
 router = APIRouter(prefix="/chat", tags=["chat"])
+
+
+async def _answering_follow_up(database, request: ChatMessageRequest) -> bool:
+    """True while the user's latest result is still asking its fixed follow-up questions.
+
+    Those yes/no questions are scored by fixed rules, so ChatService handles them;
+    every other message goes to the agent.
+    """
+    if request.prediction_id is None:
+        return False
+    prediction = await PredictionRepository(database).find_by_application_id(
+        "prediction_id", request.prediction_id
+    )
+    if prediction is None or prediction.get("conversation_id") != request.conversation_id:
+        raise PredictionNotFoundError()
+    return assess(prediction)["level"] == "questions"
 
 
 @router.post("/message")
@@ -22,7 +39,11 @@ async def send_message(request: ChatMessageRequest, http_request: Request):
     if database is None:
         return api_error(503, "AI_SERVICE_UNAVAILABLE", "MongoDB is not configured.")
     try:
-        service = ChatService(database=database)
+        service = (
+            ChatService(database=database)
+            if await _answering_follow_up(database, request)
+            else AgentService(database)
+        )
         result = await service.send_message(
             request.message,
             request.conversation_id,

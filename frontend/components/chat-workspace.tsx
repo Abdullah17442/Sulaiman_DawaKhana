@@ -101,7 +101,7 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
         { ...optimistic, message_id: `user-${reply.message_id}` },
         { message_id: reply.message_id, role: "assistant", message: reply.message, created_at: reply.created_at },
       ]);
-      if (answering) await refresh(reply.conversation_id);
+      if (answering || reply.prediction_id) await refresh(reply.conversation_id);
       if (!initialConversationId) router.replace(`/chat/${encodeURIComponent(reply.conversation_id)}`);
       return true;
     } catch (cause: unknown) {

@@ -1,3 +1,4 @@
+import json
 import os
 import unittest
 from types import SimpleNamespace
@@ -7,6 +8,7 @@ from backend.config.settings import Settings, get_settings
 from backend.gemini.client import GeminiClientError, GeminiConfigurationError
 from backend.preprocessing.text_preprocessing import TEXT_FEATURE_NAMES
 from backend.services.agent_service import AgentService, CONFIRMATION_MARKER
+from backend.services.assessment import FOLLOW_UP_QUESTIONS
 
 
 class FakeTool:
@@ -37,6 +39,7 @@ class FakeRunner:
         self.tool_results = []
 
     async def run_async(self, **kwargs):
+        self.turn = json.loads(kwargs["new_message"].parts[0].text)
         tool_by_name = {tool.name: tool.function for tool in self.agent.tools}
         for name, arguments in self.steps:
             result = await tool_by_name[name](**arguments)
@@ -111,6 +114,7 @@ class FakePredictions:
         self.find_by_application_id = AsyncMock(
             side_effect=self.find_prediction
         )
+        self.save_follow_up = AsyncMock()
 
     async def find_prediction(self, field, prediction_id):
         if self.document and self.document.get(field) == prediction_id:
@@ -131,6 +135,7 @@ class AgentServiceTests(unittest.IsolatedAsyncioTestCase):
         self.messages = FakeMessages()
         self.predictions = FakePredictions()
         self.prediction_service = SimpleNamespace(predict_text=AsyncMock())
+        self.reports = SimpleNamespace(list_for_conversation=AsyncMock(return_value=[]))
         self.runner = None
 
     def make_service(self, *, steps=(), reply="I can help with that.", unknown=None):
@@ -146,6 +151,7 @@ class AgentServiceTests(unittest.IsolatedAsyncioTestCase):
             messages=self.messages,
             predictions=self.predictions,
             prediction_service=self.prediction_service,
+            reports=self.reports,
             settings_provider=lambda: self.settings,
             agent_factory=lambda **kwargs: SimpleNamespace(**kwargs),
             runner_factory=make_runner,
@@ -324,6 +330,140 @@ class AgentServiceTests(unittest.IsolatedAsyncioTestCase):
             await service.send_message("Hello.", "conv_1")
 
         self.assertIsNone(self.runner)
+
+
+    async def test_agent_sees_an_unsure_result_in_plain_words_not_its_raw_label(self):
+        self.predictions = FakePredictions(
+            {
+                "prediction_id": "pred_1",
+                "conversation_id": "conv_1",
+                "prediction": "covid",
+                "confidence": 0.8,
+                "guidance": "raw guidance",
+            }
+        )
+        service = self.make_service()
+
+        await service.send_message("Explain my result.", "conv_1", "pred_1")
+
+        result = self.runner.turn["recorded_prediction"]
+        self.assertEqual(result["prediction"], "We need a bit more information")
+        self.assertNotIn("raw guidance", json.dumps(self.runner.turn))
+        self.assertNotIn('"covid"', json.dumps(self.runner.turn).lower())
+
+
+    async def test_agent_can_read_the_reports_uploaded_to_this_conversation(self):
+        self.reports.list_for_conversation.return_value = [
+            {"filename": "cbc.pdf", "extracted_text": "Hemoglobin 14.5 g/dL (13-17)"}
+        ]
+        service = self.make_service()
+
+        await service.send_message("What does my report say?", "conv_1")
+
+        self.assertEqual(
+            self.runner.turn["uploaded_test_reports"],
+            [{"filename": "cbc.pdf", "text": "Hemoglobin 14.5 g/dL (13-17)"}],
+        )
+        self.reports.list_for_conversation.assert_awaited_once_with("conv_1")
+
+
+    async def test_unsure_new_result_asks_the_first_follow_up_question(self):
+        self.conversations = FakeConversations(
+            {**self.values, "confirmation_status": "awaiting_confirmation"}
+        )
+        self.messages = FakeMessages(
+            [{"role": "assistant", "content": CONFIRMATION_MARKER}]
+        )
+        self.predictions = FakePredictions(
+            {
+                "prediction_id": "pred_1",
+                "conversation_id": "conv_1",
+                "prediction": "covid",
+                "confidence": 0.6,
+                "guidance": "raw guidance",
+            }
+        )
+        self.prediction_service.predict_text = AsyncMock(
+            return_value={"prediction_id": "pred_1"}
+        )
+        service = self.make_service(
+            steps=[("confirm_values", {}), ("predict_text", {})],
+            reply="Your result is ready.",
+        )
+
+        response = await service.send_message("CONFIRM", "conv_1")
+
+        self.assertTrue(response["message"].endswith(FOLLOW_UP_QUESTIONS[0].text))
+        self.predictions.save_follow_up.assert_awaited_once_with(
+            "pred_1", {"asked": FOLLOW_UP_QUESTIONS[0].id, "answers": {}}
+        )
+
+
+    async def test_reply_names_the_result_the_agent_just_recorded(self):
+        self.conversations = FakeConversations(
+            {**self.values, "confirmation_status": "awaiting_confirmation"}
+        )
+        self.messages = FakeMessages(
+            [{"role": "assistant", "content": CONFIRMATION_MARKER}]
+        )
+        self.predictions = FakePredictions(
+            {"prediction_id": "pred_1", "conversation_id": "conv_1",
+             "prediction": "negative", "confidence": 0.82, "guidance": "g"}
+        )
+        self.prediction_service.predict_text = AsyncMock(
+            return_value={"prediction_id": "pred_1"}
+        )
+        service = self.make_service(steps=[("confirm_values", {}), ("predict_text", {})])
+
+        response = await service.send_message("CONFIRM", "conv_1")
+
+        self.assertEqual(response["prediction_id"], "pred_1")
+
+    async def test_reply_without_a_new_result_names_none(self):
+        service = self.make_service()
+
+        response = await service.send_message("Hi", "conv_1")
+
+        self.assertIsNone(response["prediction_id"])
+
+
+    async def test_prediction_tool_gives_gemini_an_unsure_result_in_plain_words(self):
+        self.conversations = FakeConversations(
+            {**self.values, "confirmation_status": "awaiting_confirmation"}
+        )
+        self.messages = FakeMessages(
+            [{"role": "assistant", "content": CONFIRMATION_MARKER}]
+        )
+        self.predictions = FakePredictions(
+            {"prediction_id": "pred_1", "conversation_id": "conv_1",
+             "prediction": "covid", "confidence": 0.8, "guidance": "raw guidance"}
+        )
+        self.prediction_service.predict_text = AsyncMock(
+            return_value={"prediction_id": "pred_1"}
+        )
+        service = self.make_service(steps=[("confirm_values", {}), ("predict_text", {})])
+
+        await service.send_message("CONFIRM", "conv_1")
+
+        seen_by_gemini = self.runner.tool_results[1][1]["recorded_prediction"]
+        self.assertEqual(seen_by_gemini["prediction"], "We need a bit more information")
+        self.assertNotIn("raw guidance", json.dumps(seen_by_gemini))
+
+
+    async def test_reading_a_result_gives_gemini_an_unsure_result_in_plain_words(self):
+        self.predictions = FakePredictions(
+            {"prediction_id": "pred_1", "conversation_id": "conv_1",
+             "prediction": "covid", "confidence": 0.8, "guidance": "raw guidance"}
+        )
+        service = self.make_service(
+            steps=[("get_prediction", {"prediction_id": "pred_1"})]
+        )
+
+        await service.send_message("What was my result?", "conv_1")
+
+        seen_by_gemini = self.runner.tool_results[0][1]["recorded_prediction"]
+        self.assertEqual(seen_by_gemini["prediction"], "We need a bit more information")
+        self.assertNotIn("raw guidance", json.dumps(seen_by_gemini))
 
 
 class GeminiApiKeyMappingTests(unittest.TestCase):

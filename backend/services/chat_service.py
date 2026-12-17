@@ -17,7 +17,7 @@ from backend.services.assessment import (
     announcement,
     ask_next,
     assess,
-    is_covid_result,
+    explainable_result,
     next_question,
     parse_answer,
     record_answer,
@@ -31,6 +31,18 @@ MAX_HISTORY_MESSAGE_CHARS = 4_000
 
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def readable_reports(saved: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """The newest uploaded reports that have text, trimmed for the Gemini prompt."""
+    return [
+        {
+            "filename": item["filename"],
+            "text": item["extracted_text"][:MAX_REPORT_CHARS],
+        }
+        for item in saved
+        if item.get("extracted_text")
+    ][-MAX_REPORTS:]
 
 
 class PredictionNotFoundError(ValueError):
@@ -110,15 +122,7 @@ class ChatService:
     async def _readable_reports(self, conversation_id: str) -> list[dict[str, str]]:
         if self.reports is None:
             return []
-        saved = await self.reports.list_for_conversation(conversation_id)
-        return [
-            {
-                "filename": item["filename"],
-                "text": item["extracted_text"][:MAX_REPORT_CHARS],
-            }
-            for item in saved
-            if item.get("extracted_text")
-        ][-MAX_REPORTS:]
+        return readable_reports(await self.reports.list_for_conversation(conversation_id))
 
     async def _generate_reply(
         self,
@@ -128,15 +132,7 @@ class ChatService:
         reports: list[dict[str, str]],
     ) -> str:
         assessment = assess(prediction) if prediction is not None else None
-        recorded = None
-        if prediction is not None:
-            # Below the COVID band, Gemini gets the plain-language result instead of the
-            # raw label, so it cannot tell someone they have COVID-19.
-            unsure = is_covid_result(prediction) and assessment["level"] != "covid"
-            recorded = {
-                "prediction": assessment["title"] if unsure else prediction.get("prediction"),
-                "guidance": assessment["message"] if unsure else prediction.get("guidance"),
-            }
+        recorded = explainable_result(prediction) if prediction is not None else None
         context = {
             "recorded_prediction": recorded,
             "assessment": assessment,
