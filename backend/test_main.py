@@ -2,10 +2,11 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import httpx
 from fastapi import HTTPException
 from pymongo.errors import ServerSelectionTimeoutError
 
-from backend.main import ping_db
+from backend.main import app, ping_db
 
 
 class PingDatabaseTests(unittest.IsolatedAsyncioTestCase):
@@ -40,3 +41,22 @@ class PingDatabaseTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(error.exception.status_code, 503)
         self.assertEqual(error.exception.detail, "MongoDB is unreachable")
+
+    async def test_cors_preflight_allows_local_frontend_origin(self) -> None:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            response = await client.options(
+                "/api/v1/health",
+                headers={
+                    "Origin": "http://localhost:3000",
+                    "Access-Control-Request-Method": "GET",
+                },
+            )
+
+        self.assertEqual(
+            response.headers["access-control-allow-origin"],
+            "http://localhost:3000",
+        )
+        self.assertEqual(response.headers["access-control-allow-credentials"], "true")

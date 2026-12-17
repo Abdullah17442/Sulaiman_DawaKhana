@@ -114,6 +114,18 @@ class APISkeletonTests(unittest.IsolatedAsyncioTestCase):
         body = response.json()
         self.assertEqual(body["error"]["code"], "SCHEMA_VALIDATION_ERROR")
 
+    async def test_unknown_route_uses_shared_error_envelope(self) -> None:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            response = await client.get("/api/v1/does-not-exist")
+
+        self.assertEqual(response.status_code, 404)
+        body = response.json()["error"]
+        self.assertEqual(body["code"], "NOT_FOUND")
+        self.assertTrue(body["request_id"].startswith("req_"))
+
 
 if __name__ == "__main__":
     unittest.main()

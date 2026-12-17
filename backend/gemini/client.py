@@ -100,7 +100,10 @@ class GeminiClient:
         except httpx.ConnectError as exc:
             raise GeminiUnavailableError() from exc
         except provider_error_types as exc:
-            if getattr(exc, "code", None) in {429, 500, 502, 503, 504}:
+            code = getattr(exc, "code", None)
+            if code in {408, 504}:
+                raise GeminiTimeoutError() from exc
+            if code in {429, 500, 502, 503}:
                 raise GeminiUnavailableError() from exc
             raise GeminiClientError() from exc
 

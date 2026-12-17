@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from pathlib import PurePath
 from uuid import uuid4
@@ -7,6 +8,7 @@ from pymongo.errors import PyMongoError
 
 from backend.api.errors import api_error
 from backend.config import get_settings
+from backend.gemini.client import GeminiClientError
 from backend.services.chat_service import ChatService
 from backend.services.document_extraction_service import DocumentExtractionService
 
@@ -49,11 +51,16 @@ async def extract_document(
         service = DocumentExtractionService(
             gemini_api_key=settings.gemini_api_key,
             gemini_model=settings.gemini_model,
+            timeout_ms=settings.gemini_timeout_ms,
         )
         if file.content_type == "application/pdf":
-            extracted = service.extract_pdf(data)
+            extracted = await asyncio.to_thread(service.extract_pdf, data)
         else:
-            extracted = service.extract_image(data, file.content_type or "")
+            extracted = await asyncio.to_thread(
+                service.extract_image, data, file.content_type or ""
+            )
+    except GeminiClientError as exc:
+        return api_error(exc.status_code, exc.api_code, exc.public_message)
     except RuntimeError as exc:
         return api_error(
             503,
@@ -65,12 +72,6 @@ async def extract_document(
             422,
             "DOCUMENT_UNREADABLE",
             str(exc),
-        )
-    except Exception:
-        return api_error(
-            422,
-            "DOCUMENT_UNREADABLE",
-            "The uploaded document could not be read.",
         )
 
     document_id = f"doc_{uuid4().hex}"

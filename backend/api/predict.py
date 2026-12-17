@@ -36,8 +36,6 @@ async def predict_text(request: TextPredictionRequest, http_request: Request):
         return api_error(422, "SCHEMA_VALIDATION_ERROR", str(exc))
     except FileNotFoundError as exc:
         return api_error(503, "AI_SERVICE_UNAVAILABLE", str(exc))
-    except Exception:
-        return api_error(500, "INTERNAL_ERROR", "The text prediction pipeline failed.")
     return {"data": result}
 
 
@@ -78,6 +76,4 @@ async def predict_image(
         return api_error(422, "SCHEMA_VALIDATION_ERROR", str(exc))
     except FileNotFoundError as exc:
         return api_error(503, "AI_SERVICE_UNAVAILABLE", str(exc))
-    except Exception:
-        return api_error(500, "INTERNAL_ERROR", "The image prediction pipeline failed.")
     return {"data": result}

@@ -150,7 +150,9 @@ def _translate_provider_error(exception: Exception) -> GeminiClientError:
         status_code = int(getattr(exception, "code", 0))
     except (TypeError, ValueError):
         status_code = 0
-    if status_code in {429, 500, 502, 503, 504}:
+    if status_code in {408, 504}:
+        return GeminiTimeoutError()
+    if status_code in {429, 500, 502, 503}:
         return GeminiUnavailableError()
     return GeminiClientError()
 

@@ -29,9 +29,29 @@ The API contract health endpoint is available at
 
 Configure Gemini for chat on the backend with `GEMINI_API_KEY`. The optional
 `GEMINI_MODEL` setting defaults to `gemini-2.0-flash`; `GEMINI_TIMEOUT_MS`
-defaults to `20000` milliseconds. Keep these values in the backend environment,
-never in frontend configuration. Missing credentials and provider outages return
-a safe service-unavailable error; provider timeouts return HTTP 504.
+defaults to `20000` milliseconds and applies to chat and OCR provider requests.
+`MONGODB_SERVER_SELECTION_TIMEOUT_MS` defaults to `5000`. Keep these values in
+the backend environment, never in frontend configuration. Missing credentials
+and provider outages return a safe service-unavailable error; provider timeouts
+return HTTP 504.
+
+## Deploy the backend to Render
+
+The root `render.yaml` defines the Python web service, health check, start
+command, and a Standard instance suitable for the in-process PyTorch models.
+This plan is paid; review Render's current pricing or change the plan before
+creating the service if needed. Create the service from the repository's
+Blueprint. Set the prompted
+`MONGODB_URI`, `GEMINI_API_KEY`, and `CORS_ORIGINS` values in Render. For
+`CORS_ORIGINS`, enter comma-separated origins including the Vercel production
+domain, for example `https://your-app.vercel.app`; do not include URL paths or
+use `*`. Add any Vercel preview origins that need browser access. Keep secrets
+in Render environment variables; never commit them.
+
+Render's health check uses `/api/v1/health`. MongoDB and Gemini credentials are
+needed for their respective features, but not for the health check. After the
+backend is live, set Vercel's `NEXT_PUBLIC_API_BASE_URL` to the Render HTTPS
+service origin and redeploy.
 
 Initialize the MongoDB collections using the same `backend/.env` file:
 

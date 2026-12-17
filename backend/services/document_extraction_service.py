@@ -3,30 +3,60 @@
 from io import BytesIO
 from typing import Any
 
+import httpx
 import pytesseract
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 from PIL import Image
 from pypdf import PdfReader
 
+from backend.gemini.client import (
+    GeminiClientError,
+    GeminiTimeoutError,
+    GeminiUnavailableError,
+)
+
 
 class DocumentExtractionService:
-    def __init__(self, gemini_api_key: str | None, gemini_model: str) -> None:
+    def __init__(
+        self,
+        gemini_api_key: str | None,
+        gemini_model: str,
+        timeout_ms: int = 20_000,
+    ) -> None:
         self.gemini_api_key = gemini_api_key
         self.gemini_model = gemini_model
+        self.timeout_ms = timeout_ms
 
     def _gemini_extract(self, data: bytes, content_type: str) -> str:
         if not self.gemini_api_key:
             raise RuntimeError("OCR engine is unavailable.")
-        client = genai.Client(api_key=self.gemini_api_key)
-        response = client.models.generate_content(
-            model=self.gemini_model,
-            contents=[
-                "Extract all visible test-report text exactly. Preserve labels and values. "
-                "Return only the extracted text, with no diagnosis or commentary.",
-                types.Part.from_bytes(data=data, mime_type=content_type),
-            ],
-        )
+        if self.timeout_ms <= 0:
+            raise RuntimeError("OCR timeout must be a positive number.")
+        try:
+            with genai.Client(
+                api_key=self.gemini_api_key,
+                http_options=types.HttpOptions(timeout=self.timeout_ms),
+            ) as client:
+                response = client.models.generate_content(
+                    model=self.gemini_model,
+                    contents=[
+                        "Extract all visible test-report text exactly. Preserve labels and values. "
+                        "Return only the extracted text, with no diagnosis or commentary.",
+                        types.Part.from_bytes(data=data, mime_type=content_type),
+                    ],
+                )
+        except (httpx.TimeoutException, TimeoutError) as exc:
+            raise GeminiTimeoutError() from exc
+        except httpx.ConnectError as exc:
+            raise GeminiUnavailableError() from exc
+        except errors.APIError as exc:
+            code = getattr(exc, "code", None)
+            if code in {408, 504}:
+                raise GeminiTimeoutError() from exc
+            if code in {429, 500, 502, 503}:
+                raise GeminiUnavailableError() from exc
+            raise GeminiClientError() from exc
         return (response.text or "").strip()
 
     def extract_pdf(

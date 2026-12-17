@@ -63,6 +63,41 @@ class SettingsEnvFileTests(unittest.TestCase):
                 self.assertEqual(settings.gemini_api_key, "process-key")
                 self.assertEqual(settings.google_api_key, "process-key")
 
+    def test_reads_cors_origins_and_database_timeout_from_environment(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "CORS_ORIGINS": " https://clinic.vercel.app,https://preview.vercel.app ",
+                "MONGODB_SERVER_SELECTION_TIMEOUT_MS": "9000",
+            },
+            clear=True,
+        ):
+            settings = settings_module.get_settings()
+
+        self.assertEqual(
+            settings.cors_origins,
+            ("https://clinic.vercel.app", "https://preview.vercel.app"),
+        )
+        self.assertEqual(settings.mongodb_server_selection_timeout_ms, 9000)
+
+    def test_rejects_wildcard_cors_origins(self) -> None:
+        with patch.dict(os.environ, {"CORS_ORIGINS": "*"}, clear=True):
+            with self.assertRaisesRegex(ValueError, "explicit origins"):
+                settings_module.get_settings()
+
+    def test_rejects_invalid_origins_and_nonpositive_timeouts(self) -> None:
+        with patch.dict(
+            os.environ,
+            {"CORS_ORIGINS": "https://clinic.vercel.app/path"},
+            clear=True,
+        ):
+            with self.assertRaisesRegex(ValueError, "Invalid CORS origin"):
+                settings_module.get_settings()
+
+        with patch.dict(os.environ, {"GEMINI_TIMEOUT_MS": "0"}, clear=True):
+            with self.assertRaisesRegex(ValueError, "GEMINI_TIMEOUT_MS"):
+                settings_module.get_settings()
+
 
 if __name__ == "__main__":
     unittest.main()

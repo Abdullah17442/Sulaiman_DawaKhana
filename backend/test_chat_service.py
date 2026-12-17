@@ -252,6 +252,18 @@ class GeminiClientTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(GeminiTimeoutError):
             await client.generate_content("prompt", "safety rules")
 
+    async def test_maps_provider_gateway_timeout_to_timeout_error(self) -> None:
+        models = FakeModels(error=FakeProviderError(504))
+        client = GeminiClient(
+            api_key="test-key",
+            model="test-model",
+            sdk_client=FakeSDKClient(models),
+            provider_error_types=(FakeProviderError,),
+        )
+
+        with self.assertRaises(GeminiTimeoutError):
+            await client.generate_content("prompt", "safety rules")
+
     async def test_maps_provider_failure_without_leaking_provider_details(self) -> None:
         from google.genai.errors import APIError
 

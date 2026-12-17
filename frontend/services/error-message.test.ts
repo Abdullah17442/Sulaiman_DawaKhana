@@ -19,4 +19,14 @@ describe("describeError", () => {
     expect(describeError(error, FALLBACK))
       .toBe("The assistant is temporarily unavailable. Please try again in a moment.");
   });
+
+  it("shows a clear message when the request times out", () => {
+    const error = new ApiClientError("The service timed out.", 0, "UPSTREAM_TIMEOUT");
+    expect(describeError(error, FALLBACK)).toBe("The service timed out.");
+  });
+
+  it("maps rate limiting to a retry message", () => {
+    const error = new ApiClientError("Rate limited.", 429, "RATE_LIMITED");
+    expect(describeError(error, FALLBACK)).toBe("Too many requests. Please wait a moment and try again.");
+  });
 });
