@@ -45,7 +45,9 @@ FOLLOW_UP_QUESTIONS = (
         1,
     ),
     FollowUpQuestion(
-        "symptoms", "Do you have a new fever, cough or sore throat?", 1
+        "symptoms",
+        "Do you have a new fever, cough or sore throat? If yes, when did it start?",
+        1,
     ),
 )
 

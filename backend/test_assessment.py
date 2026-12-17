@@ -73,6 +73,10 @@ class ConfidenceBandTests(unittest.TestCase):
 
 
 class FollowUpAnswerTests(unittest.TestCase):
+    def test_symptom_follow_up_asks_when_the_symptoms_started(self) -> None:
+        question = next(q for q in FOLLOW_UP_QUESTIONS if q.id == "symptoms")
+        self.assertIn("when did it start", question.text)
+
     def test_understands_everyday_answers(self) -> None:
         cases = {
             "Yes": "yes", "yeah, since Monday": "yes", "No.": "no", "nope": "no",
@@ -155,6 +159,9 @@ class ChatFollowUpTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("only when the assessment level is 'covid'", rules)
         self.assertIn("everyday words", rules)
         self.assertIn("more reliable than this model", rules)
+        self.assertIn("resting as needed", rules)
+        self.assertIn("fixed number of rest days", rules)
+        self.assertIn("avoiding particular foods", rules)
 
 
 class AnnouncedPredictionTests(unittest.IsolatedAsyncioTestCase):

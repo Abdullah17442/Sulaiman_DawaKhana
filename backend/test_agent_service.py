@@ -165,10 +165,13 @@ class AgentServiceTests(unittest.IsolatedAsyncioTestCase):
         await service.send_message("Can you assess me?", "conv_1")
 
         instruction = " ".join(self.runner.agent.instruction.split())
-        self.assertIn("first invite them to upload a medical", instruction)
-        self.assertIn("chest X-ray image with the Add image button", instruction)
+        self.assertIn("describe what they feel and when the symptoms started", instruction)
+        self.assertIn("upload a chest X-ray with the Add image button", instruction)
         self.assertIn("Do not start by asking for individual", instruction)
         self.assertIn("If the user prefers to type values", instruction)
+        self.assertIn("rest as needed", instruction)
+        self.assertIn("Do not prescribe medication, set a fixed number of rest days", instruction)
+        self.assertIn("recommend avoiding particular foods", instruction)
         self.prediction_service.predict_text.assert_not_awaited()
 
     async def test_confirm_rejected_when_value_changed_in_same_request(self):
