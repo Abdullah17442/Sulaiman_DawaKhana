@@ -59,8 +59,9 @@ class ConfidenceBandTests(unittest.TestCase):
             with self.subTest(label=label):
                 self.assertEqual(assess(prediction(0.6, label))["level"], "other")
 
-    def test_reports_band_asks_for_typed_reports(self) -> None:
+    def test_reports_band_asks_for_uploaded_or_typed_reports(self) -> None:
         message = assess(prediction(0.8))["message"]
+        self.assertIn("Add test report", message)
         self.assertIn("report", message)
         self.assertIn("type", message.lower())
 

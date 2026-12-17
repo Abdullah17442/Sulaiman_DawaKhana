@@ -30,8 +30,14 @@ def make_fake_db(existing: list[str]) -> MagicMock:
 
 
 class SchemaDefinitionTests(unittest.TestCase):
-    def test_defines_exactly_the_four_baseline_collections(self) -> None:
-        expected = {"conversations", "messages", "predictions", "uploaded_files"}
+    def test_defines_exactly_the_approved_collections(self) -> None:
+        expected = {
+            "conversations",
+            "messages",
+            "predictions",
+            "uploaded_covid_xrays",
+            "uploaded_test_reports",
+        }
         self.assertEqual(set(COLLECTION_VALIDATORS), expected)
         self.assertEqual(set(COLLECTION_INDEXES), expected)
 
@@ -56,7 +62,15 @@ class SchemaDefinitionTests(unittest.TestCase):
                 "prediction",
                 "created_at",
             },
-            "uploaded_files": {
+            "uploaded_covid_xrays": {
+                "file_id",
+                "filename",
+                "content_type",
+                "file_size",
+                "storage_type",
+                "created_at",
+            },
+            "uploaded_test_reports": {
                 "file_id",
                 "filename",
                 "content_type",
@@ -105,10 +119,10 @@ class SchemaDefinitionTests(unittest.TestCase):
             ["text", "prediction", "guidance"],
         )
         self.assertEqual(props("predictions")["input_type"]["enum"], ["image", "text"])
-        self.assertEqual(
-            props("uploaded_files")["storage_type"]["enum"],
-            ["temporary", "gridfs"],
-        )
+        for name in ("uploaded_covid_xrays", "uploaded_test_reports"):
+            self.assertEqual(
+                props(name)["storage_type"]["enum"], ["temporary", "gridfs"]
+            )
 
     def test_confidence_is_optional_fraction(self) -> None:
         confidence = COLLECTION_VALIDATORS["predictions"]["$jsonSchema"]["properties"][
@@ -122,7 +136,8 @@ class SchemaDefinitionTests(unittest.TestCase):
             "conversations": "conversation_id",
             "messages": "message_id",
             "predictions": "prediction_id",
-            "uploaded_files": "file_id",
+            "uploaded_covid_xrays": "file_id",
+            "uploaded_test_reports": "file_id",
         }
         for name, field in expected.items():
             unique = [i for i in COLLECTION_INDEXES[name] if i.get("unique")]
@@ -203,6 +218,25 @@ class InitDatabaseTests(unittest.IsolatedAsyncioTestCase):
             "conversations",
             {call.args[0] for call in db.create_collection.await_args_list},
         )
+
+    async def test_renames_the_old_upload_collection_and_keeps_its_records(self) -> None:
+        db = make_fake_db(existing=["uploaded_files"])
+        db["uploaded_files"].rename = AsyncMock()
+
+        await init_database(db)
+
+        db["uploaded_files"].rename.assert_awaited_once_with("uploaded_covid_xrays")
+        created = {c.args[0] for c in db.create_collection.await_args_list}
+        self.assertNotIn("uploaded_covid_xrays", created)
+        self.assertIn("uploaded_test_reports", created)
+
+    async def test_does_not_rename_over_an_existing_xray_collection(self) -> None:
+        db = make_fake_db(existing=["uploaded_files", "uploaded_covid_xrays"])
+        db["uploaded_files"].rename = AsyncMock()
+
+        await init_database(db)
+
+        db["uploaded_files"].rename.assert_not_awaited()
 
     async def test_creates_every_index(self) -> None:
         db = make_fake_db(existing=[])

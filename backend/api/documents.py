@@ -1,13 +1,17 @@
+import logging
 from pathlib import PurePath
 from uuid import uuid4
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
+from pymongo.errors import PyMongoError
 
 from backend.api.errors import api_error
 from backend.config import get_settings
+from backend.services.chat_service import ChatService
 from backend.services.document_extraction_service import DocumentExtractionService
 
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/documents", tags=["documents"])
 
 ACCEPTED_DOCUMENT_TYPES = {
@@ -42,7 +46,10 @@ async def extract_document(
     filename = PurePath(file.filename or "document").name
     try:
         settings = get_settings()
-        service = DocumentExtractionService(gemini_api_key=settings.gemini_api_key)
+        service = DocumentExtractionService(
+            gemini_api_key=settings.gemini_api_key,
+            gemini_model=settings.gemini_model,
+        )
         if file.content_type == "application/pdf":
             extracted = service.extract_pdf(data)
         else:
@@ -66,9 +73,28 @@ async def extract_document(
             "The uploaded document could not be read.",
         )
 
+    document_id = f"doc_{uuid4().hex}"
+    database = getattr(http_request.app.state, "mongodb_database", None)
+    if database is not None:
+        try:
+            conversation_id = await ChatService(database=database).add_report(
+                {
+                    "file_id": document_id,
+                    "conversation_id": conversation_id,
+                    "filename": filename,
+                    "content_type": file.content_type,
+                    "file_size": len(data),
+                    "storage_type": "temporary",
+                    "storage_reference": None,
+                    "extracted_text": extracted["extracted_text"],
+                }
+            )
+        except PyMongoError:
+            logger.exception("Could not save the uploaded test report")
+
     return {
         "data": {
-            "document_id": f"doc_{uuid4().hex}",
+            "document_id": document_id,
             "conversation_id": conversation_id,
             "extracted_text": extracted["extracted_text"],
             "source": {

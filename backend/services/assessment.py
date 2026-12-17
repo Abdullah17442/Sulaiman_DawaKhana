@@ -60,8 +60,8 @@ _ASSESSMENTS = {
         "We need a bit more information",
         "The computer model saw some signs that need checking, but it is not sure enough to "
         "give you an answer. If you have any medical reports, such as a COVID test, a blood "
-        "test or a doctor's X-ray report, please type what they say in the chat. Don't "
-        "upload a photo of a report: the image tool only understands chest X-rays. If you "
+        "test or a doctor's X-ray report, please upload them with the Add test report "
+        "button or type what they say in the chat. If you "
         f"have no reports, a PCR test is the best next step. {NOT_A_DIAGNOSIS}",
     ),
     "questions": (

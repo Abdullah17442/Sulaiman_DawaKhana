@@ -10,7 +10,7 @@ from backend.database.repositories import (
     ConversationRepository,
     MessageRepository,
     PredictionRepository,
-    UploadedFileRepository,
+    UploadedCovidXrayRepository,
 )
 from backend.models.model_router import AIModelRouter
 from backend.preprocessing.image_preprocessing import preprocess_image
@@ -33,7 +33,9 @@ class PredictionService:
         self.conversations = ConversationRepository(database) if database is not None else None
         self.predictions = PredictionRepository(database) if database is not None else None
         self.messages = MessageRepository(database) if database is not None else None
-        self.uploaded_files = UploadedFileRepository(database) if database is not None else None
+        self.uploaded_xrays = (
+            UploadedCovidXrayRepository(database) if database is not None else None
+        )
 
     async def _ensure_conversation(self, conversation_id: str | None) -> str:
         conversation_id = conversation_id or f"conv_{uuid4().hex}"
@@ -135,8 +137,8 @@ class PredictionService:
     ) -> dict[str, Any]:
         conversation_id = await self._ensure_conversation(conversation_id)
         image = preprocess_image(image_bytes)
-        if self.uploaded_files is not None:
-            await self.uploaded_files.insert(
+        if self.uploaded_xrays is not None:
+            await self.uploaded_xrays.insert(
                 {
                     "file_id": f"file_{uuid4().hex}",
                     "conversation_id": conversation_id,

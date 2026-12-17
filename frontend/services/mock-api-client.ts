@@ -154,9 +154,10 @@ export function createMockApiClient({ latencyMs = 400 }: MockOptions = {}): ApiC
       if (file.size > MAX_DOCUMENT_BYTES) {
         fail(413, "FILE_TOO_LARGE", "The uploaded document exceeds the maximum allowed size.");
       }
+      const conversation = findOrCreate(conversationId);
       const result: ExtractedDocument = {
         document_id: nextId("doc"),
-        conversation_id: conversationId ?? null,
+        conversation_id: conversation.conversation_id,
         extracted_text: "Lab Report\nHemoglobin 12.5 g/dL",
         source: {
           filename: file.name,
@@ -166,6 +167,14 @@ export function createMockApiClient({ latencyMs = 400 }: MockOptions = {}): ApiC
           extraction_method: "ocr",
         },
       };
+      conversation.messages.push({
+        message_id: nextId("msg_assistant"),
+        role: "assistant",
+        message: `This is the text I read from ${file.name}. Please check that it is right. ` +
+          `You can now ask me about it.\n\n${result.extracted_text}`,
+        message_type: "guidance",
+        created_at: now(),
+      });
       return structuredClone(result);
     },
 

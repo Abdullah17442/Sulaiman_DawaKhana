@@ -71,6 +71,10 @@ class ChatServiceTests(unittest.IsolatedAsyncioTestCase):
                 "backend.services.chat_service.PredictionRepository",
                 return_value=prediction_repository,
             ),
+            patch(
+                "backend.services.chat_service.UploadedTestReportRepository",
+                return_value=MagicMock(list_for_conversation=AsyncMock(return_value=[])),
+            ),
         ):
             service = ChatService(database=object(), gemini_client=gemini)
             result = await service.send_message(
@@ -137,6 +141,10 @@ class ChatServiceTests(unittest.IsolatedAsyncioTestCase):
             patch(
                 "backend.services.chat_service.PredictionRepository",
                 return_value=prediction_repository,
+            ),
+            patch(
+                "backend.services.chat_service.UploadedTestReportRepository",
+                return_value=MagicMock(list_for_conversation=AsyncMock(return_value=[])),
             ),
         ):
             service = ChatService(database=object(), gemini_client=gemini)

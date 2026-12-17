@@ -5,7 +5,8 @@ from backend.database.repositories import (
     ConversationRepository,
     MessageRepository,
     PredictionRepository,
-    UploadedFileRepository,
+    UploadedCovidXrayRepository,
+    UploadedTestReportRepository,
 )
 from backend.gemini.client import GeminiClientError
 from backend.schemas.chat import ChatMessageRequest
@@ -116,5 +117,6 @@ async def delete_conversation(conversation_id: str, http_request: Request):
         return api_error(404, "NOT_FOUND", "Conversation not found.")
     await MessageRepository(database).delete_for_conversation(conversation_id)
     await PredictionRepository(database).delete_for_conversation(conversation_id)
-    await UploadedFileRepository(database).delete_for_conversation(conversation_id)
+    await UploadedCovidXrayRepository(database).delete_for_conversation(conversation_id)
+    await UploadedTestReportRepository(database).delete_for_conversation(conversation_id)
     return {"data": {"conversation_id": conversation_id, "deleted": True}}

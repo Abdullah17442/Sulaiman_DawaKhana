@@ -153,7 +153,8 @@ Use one MongoDB database with multiple collections. Since login and user account
 | `conversations` | Conversation ID, creation date, and optional session/client reference. |
 | `messages` | User messages, chatbot responses, role/type, and timestamps. |
 | `predictions` | Model type, prediction, confidence score (if provided), guidance, and timestamp. |
-| `uploaded_files` | File metadata and storage reference, if uploaded images are retained. |
+| `uploaded_covid_xrays` | File metadata and storage reference for uploaded X-rays. |
+| `uploaded_test_reports` | File metadata and extracted text of uploaded test reports. The file is not stored. |
 
 **Image storage:** Images can be processed temporarily and discarded, with only prediction metadata retained. If persistent image storage is required, MongoDB GridFS is an option.
 

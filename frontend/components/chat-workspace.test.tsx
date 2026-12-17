@@ -54,6 +54,36 @@ async function typeMessage(text: string) {
 }
 
 describe("ChatWorkspace", () => {
+  it("links a report uploaded first to the conversation used for the next question", async () => {
+    const sendMessage = vi.spyOn(holder.api, "sendMessage");
+    render(<ChatWorkspace />);
+
+    const user = userEvent.setup();
+    await user.upload(
+      screen.getByLabelText("Choose a test report"),
+      new File(["report"], "report.pdf", { type: "application/pdf" }),
+    );
+    expect(await screen.findByText(/Hemoglobin 12.5 g\/dL/)).toBeTruthy();
+    await typeMessage("What does my report say?");
+
+    expect(sendMessage.mock.calls[0][0].conversation_id).toMatch(/^conv_/);
+  });
+
+  it("keeps the report text on screen after the open conversation reloads", async () => {
+    const id = phase0Fixtures.conversation.conversation_id;
+    const getConversation = vi.spyOn(holder.api, "getConversation");
+    render(<ChatWorkspace conversationId={id} />);
+    await screen.findByText(phase0Fixtures.conversation.messages[0].message);
+
+    await userEvent.setup().upload(
+      screen.getByLabelText("Choose a test report"),
+      new File(["report"], "report.pdf", { type: "application/pdf" }),
+    );
+
+    await vi.waitFor(() => expect(getConversation).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText(/Hemoglobin 12.5 g\/dL/)).toBeTruthy();
+  });
+
   it("shows a loading state while fixture conversation history is being fetched", () => {
     const history = deferred<typeof phase0Fixtures.conversation>();
     holder.api.getConversation = () => history.promise;

@@ -31,6 +31,37 @@ def _validator(required: list[str], properties: dict[str, Any]) -> dict[str, Any
     }
 
 
+# X-rays and test reports store the same file details, never the file itself.
+UPLOAD_VALIDATOR: dict[str, Any] = _validator(
+    required=[
+        "file_id",
+        "filename",
+        "content_type",
+        "file_size",
+        "storage_type",
+        "created_at",
+    ],
+    properties={
+        "file_id": NON_EMPTY_STRING,
+        "conversation_id": OPTIONAL_STRING,
+        "filename": NON_EMPTY_STRING,
+        "content_type": NON_EMPTY_STRING,
+        "file_size": {"bsonType": ["int", "long"], "minimum": 1},
+        "storage_type": {"bsonType": "string", "enum": ["temporary", "gridfs"]},
+        "storage_reference": OPTIONAL_STRING,
+        "created_at": UTC_DATE,
+    },
+)
+
+TEST_REPORT_VALIDATOR: dict[str, Any] = _validator(
+    required=UPLOAD_VALIDATOR["$jsonSchema"]["required"],
+    properties={
+        **UPLOAD_VALIDATOR["$jsonSchema"]["properties"],
+        "extracted_text": OPTIONAL_STRING,
+    },
+)
+
+
 COLLECTION_VALIDATORS: dict[str, dict[str, Any]] = {
     "conversations": _validator(
         required=["conversation_id", "created_at", "updated_at"],
@@ -99,26 +130,8 @@ COLLECTION_VALIDATORS: dict[str, dict[str, Any]] = {
             "created_at": UTC_DATE,
         },
     ),
-    "uploaded_files": _validator(
-        required=[
-            "file_id",
-            "filename",
-            "content_type",
-            "file_size",
-            "storage_type",
-            "created_at",
-        ],
-        properties={
-            "file_id": NON_EMPTY_STRING,
-            "conversation_id": OPTIONAL_STRING,
-            "filename": NON_EMPTY_STRING,
-            "content_type": NON_EMPTY_STRING,
-            "file_size": {"bsonType": ["int", "long"], "minimum": 1},
-            "storage_type": {"bsonType": "string", "enum": ["temporary", "gridfs"]},
-            "storage_reference": OPTIONAL_STRING,
-            "created_at": UTC_DATE,
-        },
-    ),
+    "uploaded_covid_xrays": UPLOAD_VALIDATOR,
+    "uploaded_test_reports": TEST_REPORT_VALIDATOR,
 }
 
 
@@ -141,8 +154,16 @@ COLLECTION_INDEXES: dict[str, list[dict[str, Any]]] = {
             "name": "ix_predictions_conversation_created",
         },
     ],
-    "uploaded_files": [
+    "uploaded_covid_xrays": [
         {"keys": [("file_id", 1)], "name": "uq_file_id", "unique": True},
+        # Index name predates the collection rename; MongoDB keeps it on rename.
         {"keys": [("conversation_id", 1)], "name": "ix_uploaded_files_conversation"},
+    ],
+    "uploaded_test_reports": [
+        {"keys": [("file_id", 1)], "name": "uq_file_id", "unique": True},
+        {
+            "keys": [("conversation_id", 1)],
+            "name": "ix_uploaded_test_reports_conversation",
+        },
     ],
 }

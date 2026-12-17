@@ -11,15 +11,16 @@ from pypdf import PdfReader
 
 
 class DocumentExtractionService:
-    def __init__(self, gemini_api_key: str | None = None) -> None:
+    def __init__(self, gemini_api_key: str | None, gemini_model: str) -> None:
         self.gemini_api_key = gemini_api_key
+        self.gemini_model = gemini_model
 
     def _gemini_extract(self, data: bytes, content_type: str) -> str:
         if not self.gemini_api_key:
             raise RuntimeError("OCR engine is unavailable.")
         client = genai.Client(api_key=self.gemini_api_key)
         response = client.models.generate_content(
-            model="gemini-2.0-flash",
+            model=self.gemini_model,
             contents=[
                 "Extract all visible test-report text exactly. Preserve labels and values. "
                 "Return only the extracted text, with no diagnosis or commentary.",

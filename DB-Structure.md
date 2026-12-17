@@ -36,7 +36,9 @@ MongoDB.
   Database access                     FastAPI backend through PyMongo
 
   Core collections                    `conversations`, `messages`,
-                                      `predictions`, `uploaded_files`
+                                      `predictions`,
+                                      `uploaded_covid_xrays`,
+                                      `uploaded_test_reports`
 
   Authentication                      Excluded; no registration, login,
                                       password, or JWT collections
@@ -56,7 +58,7 @@ MongoDB.
                                       approved
   -----------------------------------------------------------------------
 
-**Recommended baseline:** Four collections. Do not create a `users`
+**Recommended baseline:** Five collections. Do not create a `users`
 collection or separate collections for Gemini, the image model, or the
 text model under the current scope.
 
@@ -77,9 +79,12 @@ Database name: `covid_ai_chatbot`
                                                      the trained image and
                                                      text models
 
-                             4 `uploaded_files`      Metadata and optional
+                             4 `uploaded_covid_xrays` Metadata and optional
                                                      storage references for
-                                                     uploaded images
+                                                     uploaded X-ray images
+
+                             5 `uploaded_test_reports` Metadata for uploaded
+                                                     test reports
   -------------------------------------------------------------------------
 
 ## 4. Collection definitions
@@ -227,7 +232,7 @@ fields identify which model generated each result.
   `model_version`     String / null                       No Version of the model used
 
   `input_reference`   String / null                       No Related
-                                                             `uploaded_files.file_id`
+                                                             `uploaded_covid_xrays.file_id`
                                                              for image input, or
                                                              another safe reference
 
@@ -285,7 +290,9 @@ Implementation notes:
 -   Avoid storing raw text or medical image contents in this collection.
     Store only the minimum reference and result data required.
 
-### 4.4 `uploaded_files`
+### 4.4 `uploaded_covid_xrays`
+
+Formerly `uploaded_files`; the backend renames the old collection at startup.
 
 **Purpose:** Stores metadata for uploaded medical images when the
 application needs to retain a record of the upload. The actual image may
@@ -350,8 +357,22 @@ Implementation notes:
     `storage_type: "gridfs"`.
 -   If images are processed and discarded without any need for upload
     history, this collection can remain unused or be omitted from the
-    deployed database. The four-collection design includes it for
+    deployed database. The design includes it for
     optional metadata retention.
+
+### 4.5 `uploaded_test_reports`
+
+**Purpose:** Records each test report read through
+`POST /api/v1/documents/extract`. It has the same fields, validation and
+indexes as `uploaded_covid_xrays` (section 4.4), plus `extracted_text`.
+
+-   `file_id` is the `document_id` returned by the API.
+-   `extracted_text` (String / null, optional) holds the text read from the
+    report. The report file itself is not stored.
+-   **Privacy decision (2026-12-17):** the text is stored so the assistant can
+    use it. It is medical data: it is also shown as a chat message, and it is
+    sent to Gemini with each question in that conversation.
+-   Records are deleted together with their conversation.
 
 ## 5. Relationships
 
@@ -363,7 +384,8 @@ conversations
   ├── conversation_id
   │     ├── messages.conversation_id
   │     ├── predictions.conversation_id
-  │     └── uploaded_files.conversation_id
+  │     ├── uploaded_covid_xrays.conversation_id
+  │     └── uploaded_test_reports.conversation_id
   │
   ├── messages.message_id
   │     └── predictions.message_id (optional reference)
@@ -371,7 +393,7 @@ conversations
   ├── predictions.prediction_id
   │     └── messages.prediction_id (optional reference)
   │
-  └── uploaded_files.file_id
+  └── uploaded_covid_xrays.file_id
         └── predictions.input_reference (optional reference)
 ```
 
@@ -383,13 +405,13 @@ conversations
 
   `conversations`    `predictions`      One-to-many       `conversation_id`
 
-  `conversations`    `uploaded_files`   One-to-many,      `conversation_id`
+  `conversations`    `uploaded_covid_xrays`   One-to-many,      `conversation_id`
                                         optional          
 
   `predictions`      `messages`         One-to-many or    `prediction_id`
                                         linked message    
 
-  `uploaded_files`   `predictions`      One-to-many or    `file_id` /
+  `uploaded_covid_xrays`   `predictions`      One-to-many or    `file_id` /
                                         linked prediction `input_reference`
   ---------------------------------------------------------------------------
 
@@ -426,10 +448,10 @@ controlled database setup/migration script.
                                                                                   latest
                                                                                   predictions
 
-  `uploaded_files`   `file_id`                                  Unique ascending  Identify an
+  `uploaded_covid_xrays`   `file_id`                                  Unique ascending  Identify an
                                                                                   uploaded file
 
-  `uploaded_files`   `conversation_id`                          Ascending         Find files for a
+  `uploaded_covid_xrays`   `conversation_id`                          Ascending         Find files for a
                                                                                   conversation
   -------------------------------------------------------------------------------------------------
 
@@ -467,18 +489,28 @@ def create_indexes(db):
         name="ix_predictions_conversation_created",
     )
 
-    db.uploaded_files.create_index(
+    db.uploaded_covid_xrays.create_index(
         [("file_id", 1)],
         unique=True,
         name="uq_file_id",
     )
-    db.uploaded_files.create_index(
+    db.uploaded_covid_xrays.create_index(
         [("conversation_id", 1)],
         name="ix_uploaded_files_conversation",
     )
+
+    db.uploaded_test_reports.create_index(
+        [("file_id", 1)],
+        unique=True,
+        name="uq_file_id",
+    )
+    db.uploaded_test_reports.create_index(
+        [("conversation_id", 1)],
+        name="ix_uploaded_test_reports_conversation",
+    )
 ```
 
-If `uploaded_files` is not used, its indexes are not required. Add
+If `uploaded_covid_xrays` is not used, its indexes are not required. Add
 further indexes only when supported by actual query patterns.
 
 ## 7. Validation rules
@@ -504,7 +536,7 @@ MongoDB collection validators.
                                       `text`; confidence must be null or
                                       within the documented range
 
-  `uploaded_files`                    `file_id` must be unique; content
+  `uploaded_covid_xrays`                    `file_id` must be unique; content
                                       type must be allowed; file size
                                       must be positive and within the
                                       configured upload limit; storage
@@ -528,7 +560,7 @@ predictions.input_type:
   - image
   - text
 
-uploaded_files.storage_type:
+uploaded_covid_xrays.storage_type:
   - temporary
   - gridfs
 ```
@@ -544,7 +576,7 @@ contract. Do not invent separate limits in the database layer.
     multipart form data.
 2.  FastAPI validates the file and processes it using the image model.
 3.  If file metadata retention is enabled, FastAPI creates an
-    `uploaded_files` record.
+    `uploaded_covid_xrays` record.
 4.  FastAPI stores the model output in `predictions`.
 5.  If the request belongs to a conversation, the backend links the
     prediction to that conversation and stores the relevant message
@@ -662,13 +694,14 @@ implementation checklist before the database is treated as frozen:
 
 ## 12. Final recommendation
 
-Implement the four-collection baseline:
+Implement the five-collection baseline:
 
 1.  `conversations`
 2.  `messages`
 3.  `predictions`
-4.  `uploaded_files` (optional metadata collection, depending on the
+4.  `uploaded_covid_xrays` (optional metadata collection, depending on the
     agreed upload-retention behavior)
+5.  `uploaded_test_reports` (metadata and extracted text)
 
 Keep all database operations inside Team B's FastAPI backend. Freeze
 field names, ID behavior, API payloads, and deletion semantics jointly

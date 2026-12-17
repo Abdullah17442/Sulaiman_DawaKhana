@@ -148,12 +148,17 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
           created_at: new Date().toISOString(),
         },
       ]);
+      if (result.conversation_id) {
+        setConversationId(result.conversation_id);
+        if (initialConversationId) await refresh(result.conversation_id);
+        else router.replace(`/chat/${encodeURIComponent(result.conversation_id)}`);
+      }
     } catch (cause: unknown) {
       setError(describeError(cause, "The test report could not be processed."));
     } finally {
       setPending(null);
     }
-  }, [conversationId]);
+  }, [conversationId, initialConversationId, refresh, router]);
 
   return (
     <section className="chat-shell" aria-labelledby="chat-title">

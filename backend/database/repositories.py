@@ -225,15 +225,35 @@ class PredictionRepository(MongoRepository):
         return int(result.deleted_count)
 
 
-class UploadedFileRepository(MongoRepository):
-    def __init__(self, database: Any) -> None:
-        super().__init__(database, "uploaded_files")
+class UploadRepository(MongoRepository):
+    """File details shared by the X-ray and test-report collections."""
 
     async def delete_for_conversation(self, conversation_id: str) -> int:
         result = self.collection.delete_many({"conversation_id": conversation_id})
         if hasattr(result, "__await__"):
             result = await result
         return int(result.deleted_count)
+
+
+class UploadedCovidXrayRepository(UploadRepository):
+    def __init__(self, database: Any) -> None:
+        super().__init__(database, "uploaded_covid_xrays")
+
+
+class UploadedTestReportRepository(UploadRepository):
+    def __init__(self, database: Any) -> None:
+        super().__init__(database, "uploaded_test_reports")
+
+    async def list_for_conversation(
+        self, conversation_id: str
+    ) -> list[dict[str, Any]]:
+        cursor = self.collection.find(
+            {"conversation_id": conversation_id}
+        ).sort("created_at", 1)
+        result = cursor.to_list(length=None)
+        if hasattr(result, "__await__"):
+            return await result
+        return list(result)
 
 
 MongoDBRepository = MongoRepository

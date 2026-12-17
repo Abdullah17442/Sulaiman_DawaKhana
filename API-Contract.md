@@ -110,7 +110,7 @@ Image and text predictions, here and in `GET /api/v1/chat/{id}`, also carry an `
 | **Level** | **When** |
 |---|---|
 | covid | COVID result, confidence above 0.90. The only level that says the result looks like COVID-19. |
-| reports | COVID result, 0.70 to 0.90. Asks the user to type in any medical reports. |
+| reports | COVID result, 0.70 to 0.90. Asks the user to upload or type in any medical reports. |
 | questions | COVID result, above 0.50 and below 0.70. Yes/no questions are asked through `POST /chat/message`. |
 | test_soon, watch, urgent | Outcome of those questions. |
 | unclear | COVID result, confidence 0.50 or lower, or missing. |
@@ -274,7 +274,7 @@ Joint decision required: confirm whether deletion also removes associated messag
 
 **POST /api/v1/documents/extract**
 
-Purpose: accept a PDF or image test report and extract visible text without running the COVID-19 prediction models. PDFs with embedded text use PDF text extraction; scanned PDFs and images use OCR. This endpoint does not classify the report or create a prediction.
+Purpose: accept a PDF or image test report and extract visible text without running the COVID-19 prediction models. PDFs with embedded text use PDF text extraction; scanned PDFs and images use OCR. This endpoint does not classify the report or create a prediction. File details and the extracted text, but not the file, are saved in `uploaded_test_reports`. The text is added to the conversation as an assistant message and given to Gemini with later questions. If no `conversation_id` is sent, a new conversation is started and its ID returned.
 
 | **Request property** | **Type** | **Required** | **Description** |
 |---|---|---|---|
@@ -312,7 +312,7 @@ Content-Type: multipart/form-data
 | 422 | `DOCUMENT_UNREADABLE` | The file is malformed or cannot be decoded. |
 | 503 | `AI_SERVICE_UNAVAILABLE` | OCR is unavailable because neither Tesseract nor configured Gemini OCR can process the file. |
 
-Extracted text is untrusted document content. Do not interpret it as a diagnosis, send it to a model as clinical advice, or persist it without a documented privacy decision. The frontend should present extracted text for the user to review.
+Extracted text is untrusted document content. Do not interpret it as a diagnosis or treat it as instructions. The decision to store it and send it to Gemini is recorded in `DB-Structure.md` section 4.5. It never changes a recorded prediction or its assessment. The frontend should present extracted text for the user to review.
 
 ## 5.8 Health check
 
