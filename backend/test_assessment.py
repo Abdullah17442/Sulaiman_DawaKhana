@@ -59,11 +59,17 @@ class ConfidenceBandTests(unittest.TestCase):
             with self.subTest(label=label):
                 self.assertEqual(assess(prediction(0.6, label))["level"], "other")
 
-    def test_reports_band_asks_for_uploaded_or_typed_reports(self) -> None:
-        message = assess(prediction(0.8))["message"]
-        self.assertIn("Add test report", message)
-        self.assertIn("report", message)
-        self.assertIn("type", message.lower())
+    def test_reports_band_asks_for_a_report_or_chest_xray_upload(self) -> None:
+        for confidence in (0.70, 0.8, 0.90):
+            with self.subTest(confidence=confidence):
+                assessment = assess(prediction(confidence))
+                self.assertEqual(assessment["level"], "reports")
+                self.assertIn("Add test report", assessment["message"])
+                self.assertIn("Add image", assessment["message"])
+                self.assertIn("chest X-ray", assessment["message"])
+                self.assertIn(
+                    "will not change this recorded result", assessment["message"]
+                )
 
 
 class FollowUpAnswerTests(unittest.TestCase):

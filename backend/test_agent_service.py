@@ -159,12 +159,16 @@ class AgentServiceTests(unittest.IsolatedAsyncioTestCase):
             function_tool_factory=FakeTool,
         )
 
-    async def test_missing_values_get_follow_up_without_prediction(self):
+    async def test_agent_offers_report_or_xray_before_individual_values(self):
         service = self.make_service(reply="Please share your sex and age.")
 
-        response = await service.send_message("I have a lab report.", "conv_1")
+        await service.send_message("Can you assess me?", "conv_1")
 
-        self.assertIn("Please share your sex and age.", response["message"])
+        instruction = " ".join(self.runner.agent.instruction.split())
+        self.assertIn("first invite them to upload a medical", instruction)
+        self.assertIn("chest X-ray image with the Add image button", instruction)
+        self.assertIn("Do not start by asking for individual", instruction)
+        self.assertIn("If the user prefers to type values", instruction)
         self.prediction_service.predict_text.assert_not_awaited()
 
     async def test_confirm_rejected_when_value_changed_in_same_request(self):

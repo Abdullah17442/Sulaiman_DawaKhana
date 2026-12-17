@@ -59,10 +59,12 @@ _ASSESSMENTS = {
     "reports": (
         "We need a bit more information",
         "The computer model saw some signs that need checking, but it is not sure enough to "
-        "give you an answer. If you have any medical reports, such as a COVID test, a blood "
-        "test or a doctor's X-ray report, please upload them with the Add test report "
-        "button or type what they say in the chat. If you "
-        f"have no reports, a PCR test is the best next step. {NOT_A_DIAGNOSIS}",
+        "give you an answer. Please share a COVID-19 or other medical test report with the "
+        "Add test report button, or a chest X-ray image with the Add image button, for "
+        "additional context. A chest X-ray cannot confirm COVID-19, and uploading more "
+        "information will not change this recorded result. If you have no report or image, "
+        "a PCR test is the best next step. "
+        f"{NOT_A_DIAGNOSIS}",
     ),
     "questions": (
         "We're not sure yet",

@@ -110,7 +110,7 @@ Image and text predictions, here and in `GET /api/v1/chat/{id}`, also carry an `
 | **Level** | **When** |
 |---|---|
 | covid | COVID result, confidence above 0.90. The only level that says the result looks like COVID-19. |
-| reports | COVID result, 0.70 to 0.90. Asks the user to upload or type in any medical reports. |
+| reports | COVID result, 0.70 to 0.90. Asks the user to upload a medical test report or chest X-ray image for additional context; this does not change the recorded result. |
 | questions | COVID result, above 0.50 and below 0.70. Yes/no questions are asked through `POST /chat/message`. |
 | test_soon, watch, urgent | Outcome of those questions. |
 | unclear | COVID result, confidence 0.50 or lower, or missing. |
