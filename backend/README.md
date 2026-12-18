@@ -64,7 +64,8 @@ domain, for example `https://your-app.vercel.app`; do not include URL paths or
 use `*`. Add any Vercel preview origins that need browser access. Keep secrets
 in Render environment variables; never commit them.
 
-Render installs `requirements-render.txt`, which pins CPU-only PyTorch wheels.
+Render installs `requirements-render.txt`, which uses CPU-only PyTorch and
+XGBoost wheels.
 If creating a web service manually rather than using the Blueprint, use
 `pip install -r requirements-render.txt` as the build command. CPU-only
 dependencies reduce the deployment artifact; they do not guarantee that the

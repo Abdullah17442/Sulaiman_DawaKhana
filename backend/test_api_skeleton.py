@@ -1,9 +1,29 @@
+import subprocess
+import sys
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import httpx
 
 from backend.main import app
+
+
+class StartupImportTests(unittest.TestCase):
+    def test_startup_defers_model_and_ocr_dependencies(self) -> None:
+        script = (
+            "import backend.main, sys; "
+            "heavy = {'google.adk', 'torch', 'torchvision', 'xgboost', "
+            "'pandas', 'pytesseract'} & sys.modules.keys(); "
+            "assert not heavy, sorted(heavy)"
+        )
+        subprocess.run(
+            [sys.executable, "-c", script],
+            check=True,
+            cwd=Path(__file__).resolve().parents[1],
+            capture_output=True,
+            text=True,
+        )
 
 
 class APISkeletonTests(unittest.IsolatedAsyncioTestCase):

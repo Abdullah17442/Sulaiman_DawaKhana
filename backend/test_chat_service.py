@@ -380,7 +380,9 @@ class ChatAPITests(unittest.IsolatedAsyncioTestCase):
         service = MagicMock()
         service.send_message = AsyncMock(side_effect=GeminiTimeoutError())
 
-        with patch("backend.api.chat.AgentService", return_value=service):
+        with patch(
+            "backend.services.agent_service.AgentService", return_value=service
+        ):
             response = await send_message(
                 ChatMessageRequest(message="Explain this result."),
                 request,
@@ -397,7 +399,9 @@ class ChatAPITests(unittest.IsolatedAsyncioTestCase):
         agent = MagicMock()
         agent.send_message = AsyncMock(return_value={"message": "Hi, what is your sex and age?"})
 
-        with patch("backend.api.chat.AgentService", return_value=agent):
+        with patch(
+            "backend.services.agent_service.AgentService", return_value=agent
+        ):
             result = await send_message(ChatMessageRequest(message="Hi"), request)
 
         self.assertEqual(result["data"]["message"], "Hi, what is your sex and age?")
@@ -415,7 +419,9 @@ class ChatAPITests(unittest.IsolatedAsyncioTestCase):
         )
 
         with (
-            patch("backend.api.chat.AgentService", return_value=agent),
+            patch(
+                "backend.services.agent_service.AgentService", return_value=agent
+            ),
             patch("backend.api.chat.PredictionRepository", return_value=predictions),
         ):
             await send_message(

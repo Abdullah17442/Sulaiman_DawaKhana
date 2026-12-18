@@ -3,9 +3,7 @@
 from io import BytesIO
 from typing import Any
 
-import pytesseract
 from PIL import Image
-from pypdf import PdfReader
 from google import genai
 from google.genai import types
 
@@ -60,6 +58,8 @@ class DocumentExtractionService:
         data: bytes,
         groq_api_key: str | None = None,
     ) -> dict[str, Any]:
+        from pypdf import PdfReader
+
         if groq_api_key:
             self.groq_api_key = groq_api_key
         reader = PdfReader(BytesIO(data))
@@ -84,6 +84,8 @@ class DocumentExtractionService:
         data: bytes,
         content_type: str,
     ) -> dict[str, Any]:
+        import pytesseract
+
         try:
             image = Image.open(BytesIO(data))
             image.verify()

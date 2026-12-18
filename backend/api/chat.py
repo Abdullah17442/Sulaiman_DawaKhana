@@ -11,7 +11,6 @@ from backend.database.repositories import (
 from backend.groq.client import GroqClientError
 from backend.gemini.client import GeminiClientError
 from backend.schemas.chat import ChatMessageRequest
-from backend.services.agent_service import AgentService
 from backend.services.assessment import assess
 from backend.services.chat_service import ChatService, PredictionNotFoundError
 from backend.services.covid_symptom_screening_service import public_screening_state
@@ -45,11 +44,12 @@ async def send_message(request: ChatMessageRequest, http_request: Request):
             "Chat storage is unavailable because MONGODB_URI is not configured.",
         )
     try:
-        service = (
-            ChatService(database=database)
-            if await _answering_follow_up(database, request)
-            else AgentService(database)
-        )
+        if await _answering_follow_up(database, request):
+            service = ChatService(database=database)
+        else:
+            from backend.services.agent_service import AgentService
+
+            service = AgentService(database)
         result = await service.send_message(
             request.message,
             request.conversation_id,

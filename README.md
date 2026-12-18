@@ -21,7 +21,7 @@ Create a Render Blueprint from this repository and set `MONGODB_URI`,
 `GROQ_API_KEY`, and `CORS_ORIGINS` in the Render dashboard. Include the
 production Vercel origin in `CORS_ORIGINS`. Do not commit `backend/.env`.
 The Blueprint installs `requirements-render.txt` (base dependencies plus
-CPU-only PyTorch wheels) and starts `backend.main:app`.
+CPU-only PyTorch and XGBoost wheels) and starts `backend.main:app`.
 
 ## Deploy the frontend to Vercel
 
