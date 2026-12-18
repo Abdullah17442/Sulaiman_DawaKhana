@@ -4,6 +4,7 @@ import type {
   ApiErrorDetail,
   ChatReply,
   Conversation,
+  CovidScreeningResponse,
   DeleteConversationResult,
   ExtractedDocument,
   HealthStatus,
@@ -100,6 +101,20 @@ export const apiClient = {
       method: "POST",
       body: JSON.stringify(input),
     });
+  },
+
+  startCovidSymptomScreening(conversationId?: string) {
+    return request<CovidScreeningResponse>("/api/v1/covid-symptom-screening/start", {
+      method: "POST",
+      body: JSON.stringify({ conversation_id: conversationId }),
+    });
+  },
+
+  answerCovidSymptomScreening(conversationId: string, answer: string) {
+    return request<CovidScreeningResponse>(
+      `/api/v1/covid-symptom-screening/${encodeURIComponent(conversationId)}/answer`,
+      { method: "POST", body: JSON.stringify({ answer }) },
+    );
   },
 
   predictText(input: { text: string; conversation_id?: string }) {

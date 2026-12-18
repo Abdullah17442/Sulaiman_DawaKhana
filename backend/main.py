@@ -10,6 +10,7 @@ from pymongo.errors import PyMongoError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.api.chat import router as chat_router
+from backend.api.covid_symptom_screening import router as covid_symptom_screening_router
 from backend.api.documents import router as documents_router
 from backend.api.errors import (
     http_exception_handler,
@@ -63,6 +64,7 @@ app.add_exception_handler(Exception, unhandled_exception_handler)
 app.include_router(health_router, prefix="/api/v1")
 app.include_router(prediction_router, prefix="/api/v1")
 app.include_router(chat_router, prefix="/api/v1")
+app.include_router(covid_symptom_screening_router, prefix="/api/v1")
 app.include_router(documents_router, prefix="/api/v1")
 
 

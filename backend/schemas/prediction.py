@@ -1,33 +1,35 @@
 from datetime import datetime
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class TextPredictionRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     text: str | None = Field(default=None, min_length=1, max_length=4000)
     conversation_id: str | None = None
     sex: str | int | float | None = None
     age: float | None = Field(default=None, ge=0, le=120)
-    leukocytes: float | None = Field(default=None, ge=0)
-    neutrophilsP: float | None = Field(default=None, ge=0)
-    lymphocytesP: float | None = Field(default=None, ge=0)
-    monocytesP: float | None = Field(default=None, ge=0)
-    eosinophilsP: float | None = Field(default=None, ge=0)
-    basophilsP: float | None = Field(default=None, ge=0)
-    neutrophils: float | None = Field(default=None, ge=0)
-    lymphocytes: float | None = Field(default=None, ge=0)
-    monocytes: float | None = Field(default=None, ge=0)
-    eosinophils: float | None = Field(default=None, ge=0)
-    basophils: float | None = Field(default=None, ge=0)
-    redbloodcells: float | None = Field(default=None, ge=0)
-    mcv: float | None = Field(default=None, ge=0)
-    mch: float | None = Field(default=None, ge=0)
-    mchc: float | None = Field(default=None, ge=0)
-    rdwP: float | None = Field(default=None, ge=0)
-    hemoglobin: float | None = Field(default=None, ge=0)
-    hematocritP: float | None = Field(default=None, ge=0)
-    platelets: float | None = Field(default=None, ge=0)
-    mpv: float | None = Field(default=None, ge=0)
+    leukocytes: float | None = Field(default=None, ge=0, le=1000)
+    neutrophilsP: float | None = Field(default=None, ge=0, le=100)
+    lymphocytesP: float | None = Field(default=None, ge=0, le=100)
+    monocytesP: float | None = Field(default=None, ge=0, le=100)
+    eosinophilsP: float | None = Field(default=None, ge=0, le=100)
+    basophilsP: float | None = Field(default=None, ge=0, le=100)
+    neutrophils: float | None = Field(default=None, ge=0, le=1000)
+    lymphocytes: float | None = Field(default=None, ge=0, le=1000)
+    monocytes: float | None = Field(default=None, ge=0, le=1000)
+    eosinophils: float | None = Field(default=None, ge=0, le=1000)
+    basophils: float | None = Field(default=None, ge=0, le=1000)
+    redbloodcells: float | None = Field(default=None, ge=0, le=1000)
+    mcv: float | None = Field(default=None, ge=0, le=1000)
+    mch: float | None = Field(default=None, ge=0, le=1000)
+    mchc: float | None = Field(default=None, ge=0, le=1000)
+    rdwP: float | None = Field(default=None, ge=0, le=100)
+    hemoglobin: float | None = Field(default=None, ge=0, le=1000)
+    hematocritP: float | None = Field(default=None, ge=0, le=100)
+    platelets: float | None = Field(default=None, ge=0, le=5000)
+    mpv: float | None = Field(default=None, ge=0, le=1000)
 
     @model_validator(mode="after")
     def validate_input(self) -> "TextPredictionRequest":

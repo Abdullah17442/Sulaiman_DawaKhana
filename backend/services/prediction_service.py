@@ -12,6 +12,7 @@ from backend.database.repositories import (
     PredictionRepository,
     UploadedCovidXrayRepository,
 )
+from backend.models.covid_symptom_model import CovidSymptomModel
 from backend.models.model_router import AIModelRouter
 from backend.preprocessing.image_preprocessing import preprocess_image
 from backend.preprocessing.text_preprocessing import preprocess_text
@@ -27,9 +28,11 @@ class PredictionService:
         self,
         database: Any | None = None,
         router: AIModelRouter | None = None,
+        covid_symptom_model: CovidSymptomModel | None = None,
     ) -> None:
         self.database = database
         self.router = router or AIModelRouter()
+        self.covid_symptom_model = covid_symptom_model or CovidSymptomModel()
         self.conversations = ConversationRepository(database) if database is not None else None
         self.predictions = PredictionRepository(database) if database is not None else None
         self.messages = MessageRepository(database) if database is not None else None
@@ -61,13 +64,13 @@ class PredictionService:
         conversation_id: str,
         model_type: str,
         prediction: str,
-        confidence: float,
+        confidence: float | None,
         announce: bool,
     ) -> dict[str, Any]:
         prediction_id = f"pred_{uuid4().hex}"
         created_at = utc_now()
         outcome: dict[str, Any] = {"prediction": prediction, "confidence": confidence}
-        assessment = assess(outcome)
+        assessment = assess({**outcome, "model_type": model_type})
         guidance = assessment["message"]
         if announce and assessment["level"] == "questions":
             outcome["follow_up"] = ask_next(None)
@@ -126,6 +129,21 @@ class PredictionService:
             announce,
         )
         return result
+
+    async def predict_covid_symptoms(
+        self,
+        features: dict[str, int],
+        conversation_id: str,
+    ) -> dict[str, Any]:
+        conversation_id = await self._ensure_conversation(conversation_id)
+        prediction = self.covid_symptom_model.predict(features)
+        return await self._persist_prediction(
+            conversation_id,
+            "symptom",
+            prediction,
+            None,
+            announce=False,
+        )
 
     async def predict_image(
         self,

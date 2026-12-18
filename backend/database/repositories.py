@@ -67,6 +67,38 @@ class ConversationRepository(MongoRepository):
             raise TypeError("Conversation collected_values must be an object.")
         return dict(collected_values)
 
+    async def get_covid_symptom_screening(
+        self, conversation_id: str
+    ) -> dict[str, Any] | None:
+        conversation = await self.find_by_application_id(
+            "conversation_id", conversation_id
+        )
+        if conversation is None:
+            return None
+        screening = conversation.get("covid_symptom_screening")
+        if screening is None:
+            return None
+        if not isinstance(screening, dict):
+            raise TypeError("COVID symptom screening state must be an object.")
+        return dict(screening)
+
+    async def set_covid_symptom_screening(
+        self, conversation_id: str, screening: dict[str, Any]
+    ) -> None:
+        result = self.collection.update_one(
+            {"conversation_id": conversation_id},
+            {
+                "$set": {
+                    "covid_symptom_screening": screening,
+                    "updated_at": datetime.now(timezone.utc),
+                }
+            },
+        )
+        if hasattr(result, "__await__"):
+            result = await result
+        if not result.matched_count:
+            raise LookupError(f"Conversation not found: {conversation_id}")
+
     async def merge_collected_values(
         self, conversation_id: str, fields: dict[str, Any]
     ) -> dict[str, Any]:

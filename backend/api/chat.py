@@ -8,11 +8,13 @@ from backend.database.repositories import (
     UploadedCovidXrayRepository,
     UploadedTestReportRepository,
 )
+from backend.groq.client import GroqClientError
 from backend.gemini.client import GeminiClientError
 from backend.schemas.chat import ChatMessageRequest
 from backend.services.agent_service import AgentService
 from backend.services.assessment import assess
 from backend.services.chat_service import ChatService, PredictionNotFoundError
+from backend.services.covid_symptom_screening_service import public_screening_state
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -37,7 +39,11 @@ async def _answering_follow_up(database, request: ChatMessageRequest) -> bool:
 async def send_message(request: ChatMessageRequest, http_request: Request):
     database = getattr(http_request.app.state, "mongodb_database", None)
     if database is None:
-        return api_error(503, "AI_SERVICE_UNAVAILABLE", "MongoDB is not configured.")
+        return api_error(
+            503,
+            "MONGODB_NOT_CONFIGURED",
+            "Chat storage is unavailable because MONGODB_URI is not configured.",
+        )
     try:
         service = (
             ChatService(database=database)
@@ -51,7 +57,7 @@ async def send_message(request: ChatMessageRequest, http_request: Request):
         )
     except PredictionNotFoundError:
         return api_error(404, "NOT_FOUND", "Prediction not found for this conversation.")
-    except GeminiClientError as exc:
+    except (GroqClientError, GeminiClientError) as exc:
         return api_error(exc.status_code, exc.api_code, exc.public_message)
     return {"data": result}
 
@@ -60,7 +66,11 @@ async def send_message(request: ChatMessageRequest, http_request: Request):
 async def chat_history(conversation_id: str, http_request: Request):
     database = getattr(http_request.app.state, "mongodb_database", None)
     if database is None:
-        return api_error(503, "AI_SERVICE_UNAVAILABLE", "MongoDB is not configured.")
+        return api_error(
+            503,
+            "MONGODB_NOT_CONFIGURED",
+            "Chat storage is unavailable because MONGODB_URI is not configured.",
+        )
     conversations = ConversationRepository(database)
     conversation = await conversations.find_by_application_id(
         "conversation_id", conversation_id
@@ -73,6 +83,8 @@ async def chat_history(conversation_id: str, http_request: Request):
             "message_id": item["message_id"],
             "role": item["role"],
             "message": item["content"],
+            "message_type": item.get("message_type", "text"),
+            "prediction_id": item.get("prediction_id"),
             "created_at": item["created_at"],
         }
         for item in messages
@@ -84,7 +96,11 @@ async def chat_history(conversation_id: str, http_request: Request):
 async def get_conversation(conversation_id: str, http_request: Request):
     database = getattr(http_request.app.state, "mongodb_database", None)
     if database is None:
-        return api_error(503, "AI_SERVICE_UNAVAILABLE", "MongoDB is not configured.")
+        return api_error(
+            503,
+            "MONGODB_NOT_CONFIGURED",
+            "Chat storage is unavailable because MONGODB_URI is not configured.",
+        )
     conversations = ConversationRepository(database)
     conversation = await conversations.find_by_application_id(
         "conversation_id", conversation_id
@@ -98,6 +114,8 @@ async def get_conversation(conversation_id: str, http_request: Request):
             "message_id": item["message_id"],
             "role": item["role"],
             "message": item["content"],
+            "message_type": item.get("message_type", "text"),
+            "prediction_id": item.get("prediction_id"),
             "created_at": item["created_at"],
         }
         for item in messages
@@ -121,6 +139,9 @@ async def get_conversation(conversation_id: str, http_request: Request):
             "created_at": conversation["created_at"],
             "messages": normalized_messages,
             "predictions": normalized_predictions,
+            "covid_symptom_screening": public_screening_state(
+                conversation.get("covid_symptom_screening")
+            ),
         }
     }
 
@@ -129,7 +150,11 @@ async def get_conversation(conversation_id: str, http_request: Request):
 async def delete_conversation(conversation_id: str, http_request: Request):
     database = getattr(http_request.app.state, "mongodb_database", None)
     if database is None:
-        return api_error(503, "AI_SERVICE_UNAVAILABLE", "MongoDB is not configured.")
+        return api_error(
+            503,
+            "MONGODB_NOT_CONFIGURED",
+            "Chat storage is unavailable because MONGODB_URI is not configured.",
+        )
     conversations = ConversationRepository(database)
     deleted = await conversations.delete_by_application_id(
         "conversation_id", conversation_id

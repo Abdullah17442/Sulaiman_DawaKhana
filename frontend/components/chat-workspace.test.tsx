@@ -54,6 +54,12 @@ async function typeMessage(text: string) {
 }
 
 describe("ChatWorkspace", () => {
+  it("opens with a neutral greeting without assuming the user is unwell", () => {
+    render(<ChatWorkspace />);
+
+    expect(screen.getByText("Hi! How can I help you today?")).toBeTruthy();
+  });
+
   it("links a report uploaded first to the conversation used for the next question", async () => {
     const sendMessage = vi.spyOn(holder.api, "sendMessage");
     render(<ChatWorkspace />);
@@ -126,16 +132,16 @@ describe("ChatWorkspace", () => {
     await typeMessage("Is fever a symptom?");
 
     expect((await screen.findByRole("alert")).textContent)
-      .toBe("The assistant is temporarily unavailable. Please try again in a moment.");
+      .toBe("The agent is temporarily unavailable. Please try again in a moment.");
     expect(screen.queryByText(phase0Fixtures.serverError.error.message)).toBeNull();
   });
 
-  it("shows that the assistant is replying while the reply is pending", async () => {
+  it("shows that the agent is replying while the reply is pending", async () => {
     holder.api.sendMessage = never;
     render(<ChatWorkspace />);
     await typeMessage("Is fever a symptom?");
 
-    expect(screen.getByRole("status").textContent).toBe("Assistant is replying…");
+    expect(screen.getByRole("status").textContent).toBe("Agent is replying…");
   });
 
   it("shows that the image is being analyzed while the result is pending", async () => {
@@ -155,7 +161,18 @@ describe("ChatWorkspace", () => {
     await typeMessage("Is fever a symptom?");
 
     expect((await screen.findByRole("alert")).textContent)
-      .toBe("The assistant is temporarily unavailable. Please try again in a moment.");
+      .toBe("The agent is temporarily unavailable. Please try again in a moment.");
+  });
+
+  it("shows which backend credential is missing", async () => {
+    holder.api.sendMessage = () => Promise.reject(
+      new ApiClientError("GROQ_API_KEY is not configured.", 503, "AI_CONFIGURATION_ERROR"),
+    );
+    render(<ChatWorkspace />);
+    await typeMessage("Is fever a symptom?");
+
+    expect((await screen.findByRole("alert")).textContent)
+      .toBe("The AI agent is not configured. Set GROQ_API_KEY in backend/.env.");
   });
 
   it("lets the user dismiss an error", async () => {
@@ -198,6 +215,25 @@ describe("ChatWorkspace", () => {
 
     const panel = screen.getByRole("region", { name: "Model results" });
     expect(await within(panel).findByText("Image model result")).toBeTruthy();
+  });
+
+  it("completes the symptom screen through question controls and shows its result", async () => {
+    render(<ChatWorkspace />);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Start symptom screen" }));
+    expect(await screen.findByText(/I can run a short COVID symptom screen/)).toBeTruthy();
+    expect(screen.getByText("Question 1 of 9")).toBeTruthy();
+
+    const answers = ["Yes", "No", "Yes", "No", "No", "No", "Female", "No", "Yes"];
+    for (const answer of answers) {
+      await user.click(await screen.findByRole("button", { name: answer }));
+    }
+
+    expect(await screen.findByText("Symptom screen is inconclusive")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Model results" }).textContent)
+      .toContain("COVID symptom screen");
+    expect(screen.getByRole("button", { name: "Start symptom screen" })).toBeTruthy();
   });
 
   it("offers answer buttons while the result depends on follow-up questions, then shows the outcome", async () => {

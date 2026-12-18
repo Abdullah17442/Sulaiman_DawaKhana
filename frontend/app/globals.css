@@ -124,6 +124,11 @@ h1, h2, h3 { font-family: Manrope, "DM Sans", sans-serif; }
 .activity-indicator::before { width: 8px; height: 8px; background: var(--green); border-radius: 50%; content: ""; animation: pulse 1.2s ease-in-out infinite; }
 .follow-up-questions { padding: 0 23px 16px; }
 .follow-up-questions h2 { margin: 0 0 9px; color: var(--muted); font-size: 11px; font-weight: 700; }
+.screening-control { padding: 0 23px 16px; }
+.screening-control h2 { margin: 0 0 5px; color: var(--muted); font-size: 11px; font-weight: 700; }
+.screening-control p { margin: 0 0 9px; color: var(--muted); font-size: 11px; }
+.screening-control > button { padding: 8px 11px; color: var(--green); background: white; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; font: inherit; font-size: 11px; }
+.screening-control > button:disabled { opacity: .55; cursor: wait; }
 .follow-up-options { display: flex; flex-wrap: wrap; gap: 8px; }
 .follow-up-options button { padding: 8px 11px; color: var(--green); background: white; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; font: inherit; font-size: 11px; transition: background-color .18s ease, border-color .18s ease; }
 .follow-up-options button:hover:not(:disabled) { background: var(--mint); border-color: #bfd7ca; }

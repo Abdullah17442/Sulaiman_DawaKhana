@@ -1,4 +1,4 @@
-"""Conversation persistence and Gemini-backed follow-up responses."""
+"""Conversation persistence and Groq-backed follow-up responses."""
 
 import json
 from datetime import datetime, timezone
@@ -12,7 +12,7 @@ from backend.database.repositories import (
     PredictionRepository,
     UploadedTestReportRepository,
 )
-from backend.gemini.client import GeminiClient
+from backend.groq.client import GroqClient
 from backend.services.assessment import (
     announcement,
     ask_next,
@@ -34,7 +34,7 @@ def utc_now() -> datetime:
 
 
 def readable_reports(saved: list[dict[str, Any]]) -> list[dict[str, str]]:
-    """The newest uploaded reports that have text, trimmed for the Gemini prompt."""
+    """The newest uploaded reports that have text, trimmed for the Groq prompt."""
     return [
         {
             "filename": item["filename"],
@@ -49,7 +49,7 @@ class PredictionNotFoundError(ValueError):
     """Raised when a prediction is not associated with the active conversation."""
 
 
-class GeminiTextGenerator(Protocol):
+class GroqTextGenerator(Protocol):
     async def generate_content(
         self, prompt: str, system_instruction: str
     ) -> str: ...
@@ -59,7 +59,8 @@ class ChatService:
     def __init__(
         self,
         database: Any | None = None,
-        gemini_client: GeminiTextGenerator | None = None,
+        groq_client: GroqTextGenerator | None = None,
+        gemini_client: GroqTextGenerator | None = None,
     ) -> None:
         self.database = database
         self.conversations = ConversationRepository(database) if database is not None else None
@@ -69,10 +70,10 @@ class ChatService:
             UploadedTestReportRepository(database) if database is not None else None
         )
         settings = get_settings()
-        self.gemini_client = gemini_client or GeminiClient(
-            api_key=settings.gemini_api_key,
-            model=settings.gemini_model,
-            timeout_ms=settings.gemini_timeout_ms,
+        self.groq_client = groq_client or gemini_client or GroqClient(
+            api_key=settings.groq_api_key,
+            model=settings.groq_model,
+            timeout_ms=settings.groq_timeout_ms,
         )
 
     async def _ensure_conversation(self, conversation_id: str | None) -> str:
@@ -174,7 +175,7 @@ class ChatService:
             "no jargon, and explain any medical term you must use. Use plain text without "
             "Markdown symbols."
         )
-        return await self.gemini_client.generate_content(
+        return await self.groq_client.generate_content(
             json.dumps(context, ensure_ascii=False),
             system_instruction,
         )

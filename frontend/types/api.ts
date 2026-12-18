@@ -13,7 +13,15 @@ export type ApiErrorBody = {
 
 export type ChatRole = "user" | "assistant";
 export type MessageType = "text" | "prediction" | "guidance";
-export type PredictionInputType = "image" | "text";
+export type PredictionInputType = "image" | "text" | "symptom";
+export type ScreeningAnswerType = "yes_no" | "gender";
+export type ScreeningStatus = "in_progress" | "completed" | "cancelled";
+export type CovidScreeningState = {
+  active: boolean;
+  status: ScreeningStatus | null;
+  answer_type: ScreeningAnswerType | null;
+  question_index: number | null;
+};
 
 export type ChatMessage = {
   message_id: string;
@@ -25,7 +33,8 @@ export type ChatMessage = {
 };
 
 export type AssessmentLevel =
-  | "covid" | "reports" | "questions" | "unclear" | "urgent" | "test_soon" | "watch" | "other";
+  | "covid" | "reports" | "questions" | "unclear" | "urgent" | "test_soon" | "watch" | "other"
+  | "symptom_screen_positive" | "symptom_screen_negative" | "symptom_screen_inconclusive" | "symptom_screen_unclear";
 
 /** What to tell the user about a result, decided by the backend's confidence bands. */
 export type Assessment = { level: AssessmentLevel; title: string; message: string };
@@ -56,6 +65,15 @@ export type Conversation = {
   created_at?: string;
   messages: ChatMessage[];
   predictions?: PredictionResult[];
+  covid_symptom_screening?: CovidScreeningState;
+};
+
+export type CovidScreeningResponse = {
+  conversation_id: string;
+  assistant_message: ChatMessage;
+  user_message?: ChatMessage;
+  screening: CovidScreeningState;
+  prediction?: PredictionResult | null;
 };
 
 export type History = {

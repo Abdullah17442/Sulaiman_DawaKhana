@@ -8,7 +8,7 @@ from pymongo.errors import PyMongoError
 
 from backend.api.errors import api_error
 from backend.config import get_settings
-from backend.gemini.client import GeminiClientError
+from backend.groq.client import GroqClientError
 from backend.services.chat_service import ChatService
 from backend.services.document_extraction_service import DocumentExtractionService
 
@@ -49,9 +49,9 @@ async def extract_document(
     try:
         settings = get_settings()
         service = DocumentExtractionService(
-            gemini_api_key=settings.gemini_api_key,
-            gemini_model=settings.gemini_model,
-            timeout_ms=settings.gemini_timeout_ms,
+            groq_api_key=settings.groq_api_key,
+            groq_model=settings.groq_model,
+            timeout_ms=settings.groq_timeout_ms,
         )
         if file.content_type == "application/pdf":
             extracted = await asyncio.to_thread(service.extract_pdf, data)
@@ -59,7 +59,7 @@ async def extract_document(
             extracted = await asyncio.to_thread(
                 service.extract_image, data, file.content_type or ""
             )
-    except GeminiClientError as exc:
+    except GroqClientError as exc:
         return api_error(exc.status_code, exc.api_code, exc.public_message)
     except RuntimeError as exc:
         return api_error(

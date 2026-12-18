@@ -22,6 +22,11 @@ Set `NEXT_PUBLIC_API_BASE_URL` in `.env.local` to the FastAPI origin. The client
 
 `predictText` is not used by the UI yet: the text model needs 22 structured age, sex and blood-count values, which the backend accepts as JSON inside `text`. Free text is rejected with 422.
 
+The chat page offers a separate nine-question COVID symptom screen. It does not
+use the 22-value blood-count model. The screen is a research aid, not a
+diagnosis, and its reported evaluation metrics have not been independently
+reproduced from source data in this repository.
+
 ## Mock mode (Phase 0 fixtures)
 
 The real backend is the default. Set `NEXT_PUBLIC_USE_MOCK_API=true` in `.env.local` to run the UI without it. Components import `api` from `services/index.ts`, which then uses `services/mock-api-client.ts`: an in-memory client seeded from `fixtures/phase0.ts` (the `API-Contract.md` examples). It supports every endpoint, resets on page reload, and mirrors the backend's validation: 422 `SCHEMA_VALIDATION_ERROR` (with field `details`) for empty or over-4,000-character messages and text, 415 for images other than JPEG, PNG or WebP, 413 for images over 10 MB, and 404 for unknown conversations. A chat message that sends a `prediction_id` gets a reply restating that result as decision support, not a diagnosis. Open `/chat/conv_abc123` for the seeded conversation. Set the flag back to `false` to use FastAPI; no component changes are needed.

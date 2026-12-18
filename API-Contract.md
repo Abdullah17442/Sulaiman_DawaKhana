@@ -101,7 +101,7 @@ Illustrative success response (prediction labels and confidence values depend on
 
 ### Result assessment
 
-Image and text predictions, here and in `GET /api/v1/chat/{id}`, also carry an `assessment`: what to tell the user, in plain language. Show this instead of the raw `prediction` label. `prediction` and `confidence` are always the model's unchanged output.
+Image, text, and symptom-screen predictions, here and in `GET /api/v1/chat/{id}`, also carry an `assessment`: what to tell the user, in plain language. Show this instead of the raw `prediction` label. `prediction` and `confidence` are always the model's unchanged output.
 
 ```json
 "assessment": { "level": "questions", "title": "We're not sure yet", "message": "..." }
@@ -152,7 +152,28 @@ Purpose: submit text to the COVID-19 text preprocessing and model inference pipe
 
 The prediction label set, minimum/maximum text length, preprocessing behavior, and confidence semantics must be documented by Team B once the trained model interface is finalized.
 
-## 5.3 Chat message and follow-up
+## 5.3 COVID symptom screen
+
+**POST /api/v1/covid-symptom-screening/start**
+
+Starts or resumes a nine-question symptom-and-exposure screen. The request may
+include a `conversation_id`; if omitted, a new conversation is created. Answers
+are submitted one at a time to
+`POST /api/v1/covid-symptom-screening/{conversation_id}/answer` as one of
+`yes`, `no`, `male`, `female`, or `stop`. The gender options reflect the
+underlying research artifact's binary feature and are a limitation of that
+model. `GET /api/v1/covid-symptom-screening/{conversation_id}` returns public
+progress without returning the saved answers.
+
+The final response includes a `symptom` prediction with an assessment. It does
+not include a confidence score. Model scores in `[0.10, 0.25)` are abstained
+from as inconclusive. The source evaluation reported 62.77% sensitivity and
+41.99% precision; these metrics have not been independently reproduced from
+source data in this repository. A negative screen cannot rule out COVID-19.
+This is a research screen, not a diagnosis; use a COVID test and a healthcare
+professional for care decisions.
+
+## 5.4 Chat message and follow-up
 
 **POST /api/v1/chat/message**
 
@@ -199,7 +220,7 @@ Purpose: send a user message or follow-up question to the chatbot. Team B's Chat
 
 - The assistant response must not present the prediction as a confirmed diagnosis.
 
-## 5.4 Retrieve conversation history
+## 5.5 Retrieve conversation history
 
 **GET /api/v1/chat/history**
 
@@ -233,7 +254,7 @@ GET /api/v1/chat/history?conversation_id=conv_abc123
 
 Joint decision required: define whether this endpoint always requires conversation_id or supports an unfiltered list of conversations. If pagination is needed, agree query parameters and response metadata before implementation.
 
-## 5.5 Retrieve one conversation
+## 5.6 Retrieve one conversation
 
 **GET /api/v1/chat/{id}**
 
@@ -256,7 +277,7 @@ GET /api/v1/chat/conv_abc123
 
 The exact inclusion and ordering of messages/predictions should be finalized by Team B and approved by Team A. Return 404 using the agreed error structure when the conversation does not exist.
 
-## 5.6 Delete one conversation
+## 5.7 Delete one conversation
 
 **DELETE /api/v1/chat/{id}**
 
@@ -277,7 +298,7 @@ DELETE /api/v1/chat/conv_abc123
 
 Joint decision required: confirm whether deletion also removes associated messages, predictions, and uploaded-file metadata, and whether stored image files (if any) are physically deleted. The API must return a consistent not-found response for an unknown ID.
 
-## 5.7 Test-report document extraction
+## 5.8 Test-report document extraction
 
 **POST /api/v1/documents/extract**
 
@@ -321,7 +342,7 @@ Content-Type: multipart/form-data
 
 Extracted text is untrusted document content. Do not interpret it as a diagnosis or treat it as instructions. The decision to store it and send it to Gemini is recorded in `DB-Structure.md` section 4.5. It never changes a recorded prediction or its assessment. The frontend should present extracted text for the user to review.
 
-## 5.8 Health check
+## 5.9 Health check
 
 **GET /api/v1/health**
 

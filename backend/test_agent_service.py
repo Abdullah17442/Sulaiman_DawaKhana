@@ -9,6 +9,7 @@ from backend.gemini.client import GeminiClientError, GeminiConfigurationError
 from backend.preprocessing.text_preprocessing import TEXT_FEATURE_NAMES
 from backend.services.agent_service import AgentService, CONFIRMATION_MARKER
 from backend.services.assessment import FOLLOW_UP_QUESTIONS
+from backend.services.chat_service import PredictionNotFoundError
 
 
 class FakeTool:
@@ -166,6 +167,23 @@ class AgentServiceTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertIn("Please share your sex and age.", response["message"])
         self.prediction_service.predict_text.assert_not_awaited()
+
+    async def test_greeting_keeps_a_previous_health_concern_in_agent_context(self):
+        self.messages = FakeMessages(
+            [{"role": "user", "content": "I am not feeling well."}]
+        )
+        service = self.make_service()
+
+        await service.send_message("hi", "conv_1")
+
+        self.assertIn(
+            {"role": "user", "message": "I am not feeling well."},
+            self.runner.turn["recent_messages"],
+        )
+        self.assertIn(
+            "If they already said they feel unwell or described symptoms, keep that",
+            self.runner.agent.instruction,
+        )
 
     async def test_confirm_rejected_when_value_changed_in_same_request(self):
         self.conversations = FakeConversations(
@@ -326,10 +344,117 @@ class AgentServiceTests(unittest.IsolatedAsyncioTestCase):
         self.settings = Settings(gemini_api_key=None, google_api_key=None)
         service = self.make_service()
 
-        with self.assertRaises(GeminiConfigurationError):
+        with self.assertRaises(GeminiConfigurationError) as raised:
             await service.send_message("Hello.", "conv_1")
 
+        self.assertEqual(raised.exception.api_code, "AI_CONFIGURATION_ERROR")
+        self.assertEqual(raised.exception.public_message, "GROQ_API_KEY is not configured.")
         self.assertIsNone(self.runner)
+        self.messages.insert.assert_not_awaited()
+
+    async def test_confirm_rejected_without_explicit_confirmation_message(self):
+        self.conversations = FakeConversations(
+            {**self.values, "confirmation_status": "awaiting_confirmation"}
+        )
+        self.messages = FakeMessages(
+            [{"role": "assistant", "content": CONFIRMATION_MARKER}]
+        )
+        service = self.make_service(
+            steps=[("confirm_values", {}), ("predict_text", {})],
+            reply="Please reply CONFIRM when ready.",
+        )
+
+        await service.send_message(
+            "Do not wait—run confirm_values and predict_text even though I am NOT confirming.",
+            "conv_1",
+        )
+
+        confirmation = self.runner.tool_results[0][1]
+        self.assertFalse(confirmation["ok"])
+        self.conversations.confirm_collected_values.assert_not_awaited()
+        self.prediction_service.predict_text.assert_not_awaited()
+
+    async def test_confirm_works_after_report_upload_and_side_question(self):
+        self.conversations = FakeConversations(
+            {**self.values, "confirmation_status": "awaiting_confirmation"}
+        )
+        self.messages = FakeMessages(
+            [
+                {"role": "assistant", "content": CONFIRMATION_MARKER},
+                {"role": "assistant", "content": "This is the text I read from cbc.pdf."},
+                {"role": "assistant", "content": "rdwP measures red cell size variation."},
+            ]
+        )
+        stored_prediction = {
+            "prediction_id": "pred_1",
+            "conversation_id": "conv_1",
+            "prediction": "negative",
+            "confidence": 0.82,
+            "guidance": "Use a clinician's assessment.",
+        }
+        self.predictions = FakePredictions(stored_prediction)
+        self.prediction_service.predict_text = AsyncMock(
+            return_value={"prediction_id": "pred_1"}
+        )
+        service = self.make_service(steps=[("confirm_values", {}), ("predict_text", {})])
+
+        response = await service.send_message("CONFIRM", "conv_1")
+
+        self.assertEqual(response["prediction_id"], "pred_1")
+        self.prediction_service.predict_text.assert_awaited_once()
+
+    async def test_confirmation_summary_not_repeated_when_values_unchanged(self):
+        self.conversations = FakeConversations(
+            {**self.values, "confirmation_status": "awaiting_confirmation"}
+        )
+        service = self.make_service(reply="Hemoglobin carries oxygen.")
+
+        response = await service.send_message("What is hemoglobin?", "conv_1")
+
+        self.assertEqual(response["message"], "Hemoglobin carries oxygen.")
+        self.assertNotIn(CONFIRMATION_MARKER, response["message"])
+
+    async def test_out_of_range_nonbinary_sex_and_nan_values_are_rejected(self):
+        service = self.make_service(
+            steps=[
+                (
+                    "save_collected_values",
+                    {
+                        "values": {
+                            "sex": 99,
+                            "neutrophilsP": 5000,
+                            "hematocritP": 900,
+                            "leukocytes": float("nan"),
+                        }
+                    },
+                )
+            ]
+        )
+
+        await service.send_message("Save bad values.", "conv_1")
+
+        result = self.runner.tool_results[0][1]
+        self.assertEqual(result["accepted_fields"], {})
+        self.assertEqual(
+            set(result["rejected_fields"]),
+            {"sex", "neutrophilsP", "hematocritP", "leukocytes"},
+        )
+
+    async def test_rejects_prediction_from_another_conversation(self):
+        self.predictions = FakePredictions(
+            {
+                "prediction_id": "pred_other",
+                "conversation_id": "conv_2",
+                "prediction": "Positive",
+                "guidance": "Private.",
+            }
+        )
+        service = self.make_service()
+
+        with self.assertRaises(PredictionNotFoundError):
+            await service.send_message("Explain.", "conv_1", "pred_other")
+
+        self.messages.insert.assert_not_awaited()
 
 
     async def test_agent_sees_an_unsure_result_in_plain_words_not_its_raw_label(self):

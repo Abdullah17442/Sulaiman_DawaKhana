@@ -5,7 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api as apiClient, ApiClientError, isMockApi } from "@/services";
 import { describeError } from "@/services/error-message";
-import type { ChatMessage, Conversation, PredictionResult } from "@/types/api";
+import type {
+  ChatMessage,
+  Conversation,
+  CovidScreeningState,
+  PredictionResult,
+} from "@/types/api";
 import { ImageUpload } from "@/components/image-upload";
 import { DocumentUpload } from "@/components/document-upload";
 import { MessageComposer } from "@/components/message-composer";
@@ -15,7 +20,7 @@ import { ResultsPanel } from "@/components/results-panel";
 const welcomeMessage: ChatMessage = {
   message_id: "welcome",
   role: "assistant",
-  message: "I can help you explore health information and explain model results. What would you like to ask?",
+  message: "Hi! How can I help you today?",
   created_at: new Date(0).toISOString(),
 };
 
@@ -26,15 +31,22 @@ const followUpQuestions = [
 ];
 
 const followUpAnswers = ["Yes", "No", "Not sure"];
+const inactiveScreening: CovidScreeningState = {
+  active: false,
+  status: null,
+  answer_type: null,
+  question_index: null,
+};
 
 export function ChatWorkspace({ conversationId: initialConversationId }: { conversationId?: string }) {
   const router = useRouter();
   const [conversationId, setConversationId] = useState(initialConversationId);
   const [messages, setMessages] = useState<ChatMessage[]>(initialConversationId ? [] : [welcomeMessage]);
   const [predictions, setPredictions] = useState<PredictionResult[]>([]);
+  const [screening, setScreening] = useState<CovidScreeningState>(inactiveScreening);
   const [loadedConversationId, setLoadedConversationId] = useState<string | null>(initialConversationId ? null : "");
   const loadingHistory = Boolean(initialConversationId && loadedConversationId !== initialConversationId);
-  const [pending, setPending] = useState<"reply" | "image" | "document" | null>(null);
+  const [pending, setPending] = useState<"reply" | "image" | "document" | "screening" | null>(null);
   const busy = pending !== null || loadingHistory;
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
@@ -43,6 +55,7 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
 
   const showConversation = useCallback((conversation: Conversation) => {
     setMessages(conversation.messages);
+    setScreening(conversation.covid_symptom_screening ?? inactiveScreening);
     // The service may list results newest first; keep the newest last, as new uploads are appended.
     setPredictions([...(conversation.predictions ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at)));
   }, []);
@@ -113,6 +126,45 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
     }
   }, [answering, conversationId, initialConversationId, predictions, refresh, router]);
 
+  const startScreening = useCallback(async () => {
+    setPending("screening");
+    setError("");
+    try {
+      const result = await apiClient.startCovidSymptomScreening(conversationId);
+      setConversationId(result.conversation_id);
+      setScreening(result.screening);
+      setMessages((current) => [...current, result.assistant_message]);
+      if (!initialConversationId) router.replace(`/chat/${encodeURIComponent(result.conversation_id)}`);
+    } catch (cause: unknown) {
+      setError(describeError(cause, "The symptom screen could not be started."));
+    } finally {
+      setPending(null);
+    }
+  }, [conversationId, initialConversationId, router]);
+
+  const answerScreening = useCallback(async (answer: string) => {
+    if (!conversationId) return;
+    setPending("screening");
+    setError("");
+    try {
+      const result = await apiClient.answerCovidSymptomScreening(conversationId, answer);
+      setScreening(result.screening);
+      setMessages((current) => [
+        ...current,
+        ...(result.user_message ? [result.user_message] : []),
+        result.assistant_message,
+      ]);
+      const prediction = result.prediction;
+      if (prediction) {
+        setPredictions((current) => [...current, prediction]);
+      }
+    } catch (cause: unknown) {
+      setError(describeError(cause, "Your answer could not be submitted."));
+    } finally {
+      setPending(null);
+    }
+  }, [conversationId]);
+
   const uploadImage = useCallback(async (file: File) => {
     setPending("image");
     setError("");
@@ -171,12 +223,49 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
         )}
       </header>
       <div className="chat-layout">
-        <section className="chat-card" aria-label="Chat with health assistant">
+        <section className="chat-card" aria-label="Chat with health agent">
           <div className="chat-card-header">
             <span className="assistant-avatar" aria-hidden="true">✳</span>
-            <div><strong>COVID-19 information assistant</strong><small>Replies may take a moment</small></div>
+            <div><strong>COVID-19 information agent</strong><small>Replies may take a moment</small></div>
           </div>
           <MessageList messages={sortedMessages} loading={loadingHistory} />
+          {!loadingHistory && (
+            <section className="screening-control" aria-labelledby="screening-title">
+              <h2 id="screening-title">COVID symptom screen</h2>
+              {screening.active ? (
+                <>
+                  <p>Question {(screening.question_index ?? 0) + 1} of 9</p>
+                  <div className="follow-up-options">
+                    {(screening.answer_type === "gender" ? ["male", "female"] : ["yes", "no"]).map((answer) => (
+                      <button
+                        key={answer}
+                        type="button"
+                        disabled={busy || notFound}
+                        onClick={() => { void answerScreening(answer); }}
+                      >
+                        {answer.charAt(0).toUpperCase() + answer.slice(1)}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      disabled={busy || notFound}
+                      onClick={() => { void answerScreening("stop"); }}
+                    >
+                      Stop screen
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy || notFound}
+                  onClick={() => { void startScreening(); }}
+                >
+                  Start symptom screen
+                </button>
+              )}
+            </section>
+          )}
           {!loadingHistory && predictions.length > 0 && (
             <section className="follow-up-questions" aria-labelledby="follow-up-title">
               <h2 id="follow-up-title">{answering ? "Your answer" : "Ask a follow-up"}</h2>
@@ -197,9 +286,11 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
           {pending && (
             <p className="activity-indicator" role="status">
               {pending === "reply"
-                ? "Assistant is replying…"
+                ? "Agent is replying…"
                 : pending === "document"
                   ? "Extracting test report text…"
+                  : pending === "screening"
+                    ? "Updating symptom screen…"
                   : "Analyzing image…"}
             </p>
           )}
@@ -216,7 +307,7 @@ export function ChatWorkspace({ conversationId: initialConversationId }: { conve
         </section>
         <ResultsPanel predictions={predictions} />
       </div>
-      <p className="chat-footer">Do not use this assistant for emergencies. Contact your local emergency service if you need urgent help.</p>
+      <p className="chat-footer">Do not use this agent for emergencies. Contact your local emergency service if you need urgent help.</p>
     </section>
   );
 }

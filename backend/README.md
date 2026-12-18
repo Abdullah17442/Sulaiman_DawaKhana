@@ -7,7 +7,7 @@ interpreter selected in VS Code. For Python 3.13:
 py -3.13 -m pip install -r requirements.txt
 ```
 
-Put `MONGODB_URI=...` and `GEMINI_API_KEY=...` in `backend/.env`. The backend
+Put `MONGODB_URI=...` and `GROQ_API_KEY=...` in `backend/.env`. The backend
 loads this file relative to its source location, regardless of the current
 working directory. Existing process environment variables take precedence.
 Do not leave template placeholders in the URI or commit `.env`; Git ignores it.
@@ -27,8 +27,24 @@ Connection errors return HTTP 503.
 The API contract health endpoint is available at
 `http://127.0.0.1:8000/api/v1/health`.
 
-Configure Gemini for chat on the backend with `GEMINI_API_KEY`. The optional
-`GEMINI_MODEL` setting defaults to `gemini-2.0-flash`; `GEMINI_TIMEOUT_MS`
+## COVID symptom screen
+
+The chat workspace includes a deterministic nine-question COVID symptom screen
+that does not require the separate 22-value blood-count model. It uses the
+XGBoost artifact in `trained_models/covid_symptom_model/` and saves the answers,
+progress, and result with the conversation. Users can stop the screen at any
+time. Results are explicitly labeled as a research screen, not a diagnosis;
+the model can miss cases, and users should rely on a COVID test and clinician
+for care decisions. Severe or worsening shortness of breath warrants urgent care.
+
+The artifact's source evaluation reports 62.77% sensitivity and 41.99% precision.
+Those metrics have not been independently reproduced from the source dataset in
+this repository; they should not be treated as a guarantee of performance on
+current users or populations. Values in the confidence band `[0.10, 0.25)` are
+reported as inconclusive rather than as a positive/negative result.
+
+Configure Groq for chat on the backend with `GROQ_API_KEY`. The optional
+`GROQ_MODEL` setting defaults to `llama-3.3-70b-versatile`; `GROQ_TIMEOUT_MS`
 defaults to `20000` milliseconds and applies to chat and OCR provider requests.
 `MONGODB_SERVER_SELECTION_TIMEOUT_MS` defaults to `5000`. Keep these values in
 the backend environment, never in frontend configuration. Missing credentials
@@ -42,13 +58,13 @@ command, and a Standard instance suitable for the in-process PyTorch models.
 This plan is paid; review Render's current pricing or change the plan before
 creating the service if needed. Create the service from the repository's
 Blueprint. Set the prompted
-`MONGODB_URI`, `GEMINI_API_KEY`, and `CORS_ORIGINS` values in Render. For
+`MONGODB_URI`, `GROQ_API_KEY`, and `CORS_ORIGINS` values in Render. For
 `CORS_ORIGINS`, enter comma-separated origins including the Vercel production
 domain, for example `https://your-app.vercel.app`; do not include URL paths or
 use `*`. Add any Vercel preview origins that need browser access. Keep secrets
 in Render environment variables; never commit them.
 
-Render's health check uses `/api/v1/health`. MongoDB and Gemini credentials are
+Render's health check uses `/api/v1/health`. MongoDB and Groq credentials are
 needed for their respective features, but not for the health check. After the
 backend is live, set Vercel's `NEXT_PUBLIC_API_BASE_URL` to the Render HTTPS
 service origin and redeploy.
@@ -72,8 +88,8 @@ documents up to 15 MB by default. PDFs with embedded text are extracted locally
 with `pypdf`.
 
 Image OCR and scanned-PDF OCR first use Tesseract when it is installed and
-available in `PATH`. If Tesseract is unavailable, configure `GEMINI_API_KEY` in
-the backend environment to use Gemini OCR fallback. The OCR fallback must not
+available in `PATH`. If Tesseract is unavailable, configure `GROQ_API_KEY` in
+the backend environment to use Groq OCR fallback. The OCR fallback must not
 produce or alter medical predictions.
 
 Override limits with `MAX_DOCUMENT_SIZE_BYTES`. Document extraction does not

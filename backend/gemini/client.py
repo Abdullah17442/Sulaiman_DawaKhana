@@ -17,8 +17,8 @@ class GeminiClientError(Exception):
 
 class GeminiConfigurationError(GeminiClientError):
     status_code = 503
-    api_code = "AI_SERVICE_UNAVAILABLE"
-    public_message = "The AI service is not configured."
+    api_code = "AI_CONFIGURATION_ERROR"
+    public_message = "GEMINI_API_KEY is not configured."
 
 
 class GeminiUnavailableError(GeminiClientError):
@@ -111,3 +111,11 @@ class GeminiClient:
         if not isinstance(text, str) or not text.strip():
             raise GeminiMalformedResponseError()
         return text.strip()
+
+# Compatibility aliases: keep legacy imports working while runtime providers use Groq.
+try:
+    from backend.groq.client import GroqConfigurationError
+
+    GeminiConfigurationError = GroqConfigurationError
+except ImportError:
+    pass

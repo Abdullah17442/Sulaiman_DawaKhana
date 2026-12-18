@@ -72,6 +72,9 @@ class FollowUpAnswerTests(unittest.TestCase):
             "Yes": "yes", "yeah, since Monday": "yes", "No.": "no", "nope": "no",
             "Not sure": "unsure", "I don't know": "unsure", "no idea": "unsure",
             "What does this mean?": None, "Nothing hurts": None, "yes?": None,
+            "No, actually yes I am having trouble breathing": None,
+            "Yes, wait no I feel fine": None,
+            "Yes, I do not have chest pain": None,
         }
         for text, expected in cases.items():
             with self.subTest(text=text):

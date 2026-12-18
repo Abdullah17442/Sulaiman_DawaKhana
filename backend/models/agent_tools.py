@@ -45,6 +45,7 @@ class AgentToolContext:
     initial_confirmation_status: str | None
     confirmation_summary_shown_at_start: bool
     current_values: dict[str, Any]
+    user_confirmed_in_message: bool = False
     tool_call_limit: int = MAX_TOOL_CALLS_PER_REQUEST
     tool_call_count: int = 0
     changed_value_fields: set[str] = field(default_factory=set)
@@ -95,8 +96,10 @@ def _validate_value(name: str, value: Any) -> Any:
     if name == "sex":
         if isinstance(normalized, str) and normalized.strip().lower() not in SEX_VALUES:
             raise ValueError("sex must be male/female or one of m/f/1/0/true/false.")
-        if not isinstance(normalized, str) and float(normalized) < 0:
-            raise ValueError("Numeric sex values must be non-negative.")
+        if not isinstance(normalized, str) and (
+            isinstance(normalized, bool) or float(normalized) not in {0.0, 1.0}
+        ):
+            raise ValueError("Numeric sex values must be 0 or 1.")
         defaults = {field_name: 0.0 for field_name in TEXT_FEATURE_NAMES}
         defaults[name] = normalized
         normalized = preprocess_text(**defaults)[name]
@@ -174,11 +177,12 @@ def create_agent_tools(
         if (
             context.initial_confirmation_status != "awaiting_confirmation"
             or not context.confirmation_summary_shown_at_start
+            or not context.user_confirmed_in_message
             or context.changed_value_fields
         ):
             return _tool_error(
                 "SCHEMA_VALIDATION_ERROR",
-                "Values can only be confirmed after their summary was shown in an earlier turn, with no edits in this turn.",
+                "Values can only be confirmed when the user replies CONFIRM after their summary was shown, with no edits in this turn.",
             )
 
         try:

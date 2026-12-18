@@ -17,7 +17,7 @@ describe("describeError", () => {
   it("hides server-side failure details behind a try-again message", () => {
     const error = new ApiClientError("Traceback: model.pt failed to load", 503, "AI_SERVICE_UNAVAILABLE");
     expect(describeError(error, FALLBACK))
-      .toBe("The assistant is temporarily unavailable. Please try again in a moment.");
+      .toBe("The agent is temporarily unavailable. Please try again in a moment.");
   });
 
   it("shows a clear message when the request times out", () => {
@@ -28,5 +28,23 @@ describe("describeError", () => {
   it("maps rate limiting to a retry message", () => {
     const error = new ApiClientError("Rate limited.", 429, "RATE_LIMITED");
     expect(describeError(error, FALLBACK)).toBe("Too many requests. Please wait a moment and try again.");
+  });
+
+  it("shows which backend credential is missing for Groq", () => {
+    const error = new ApiClientError("GROQ_API_KEY is not configured.", 503, "AI_CONFIGURATION_ERROR");
+    expect(describeError(error, FALLBACK))
+      .toBe("The AI agent is not configured. Set GROQ_API_KEY in backend/.env.");
+  });
+
+  it("shows which backend credential is missing for MongoDB", () => {
+    const error = new ApiClientError("MongoDB is not configured.", 503, "MONGODB_NOT_CONFIGURED");
+    expect(describeError(error, FALLBACK))
+      .toBe("Chat storage is unavailable. Set MONGODB_URI in backend/.env.");
+  });
+
+  it("shows a clear AI provider error", () => {
+    const error = new ApiClientError("The AI provider could not complete the request.", 502, "AI_PROVIDER_ERROR");
+    expect(describeError(error, FALLBACK))
+      .toBe("The AI provider could not complete the request. Please try again.");
   });
 });

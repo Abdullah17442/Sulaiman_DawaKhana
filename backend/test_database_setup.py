@@ -118,7 +118,10 @@ class SchemaDefinitionTests(unittest.TestCase):
             props("messages")["message_type"]["enum"],
             ["text", "prediction", "guidance"],
         )
-        self.assertEqual(props("predictions")["input_type"]["enum"], ["image", "text"])
+        self.assertEqual(
+            props("predictions")["input_type"]["enum"],
+            ["image", "text", "symptom"],
+        )
         for name in ("uploaded_covid_xrays", "uploaded_test_reports"):
             self.assertEqual(
                 props(name)["storage_type"]["enum"], ["temporary", "gridfs"]

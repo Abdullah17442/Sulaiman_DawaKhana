@@ -114,6 +114,32 @@ _OTHER_RESULTS = {
     ),
 }
 
+_COVID_SYMPTOM_SCREEN = {
+    "screen positive": (
+        "Symptom screen suggests COVID-19 is possible",
+        "This research screen is not a diagnosis. The source evaluation reported "
+        "that about 42% of positive screens were true positives, but this has not "
+        "been independently verified here. Please use a COVID test and contact a "
+        "healthcare professional. Seek urgent care for severe or worsening trouble "
+        "breathing.",
+    ),
+    "screen negative": (
+        "Symptom screen did not flag a high risk",
+        "This research screen can miss COVID-19. The source evaluation reported "
+        "that it missed about 37% of confirmed cases, but this has not been "
+        "independently verified here. A negative result cannot rule COVID-19 out. "
+        "If you feel unwell or are concerned, use a COVID test or contact a "
+        "healthcare professional. Seek urgent care for severe or worsening trouble "
+        "breathing.",
+    ),
+    "screen inconclusive": (
+        "Symptom screen is inconclusive",
+        "This research screen could not give a clear result. It is not a diagnosis. "
+        "Please use a COVID test or contact a healthcare professional. Seek urgent "
+        "care for severe or worsening trouble breathing.",
+    ),
+}
+
 
 def _result(level: str, wording: tuple[str, str]) -> dict[str, str]:
     return {"level": level, "title": wording[0], "message": wording[1]}
@@ -125,6 +151,15 @@ def is_covid_result(prediction: dict[str, Any]) -> bool:
 
 def assess(prediction: dict[str, Any]) -> dict[str, str]:
     label = str(prediction["prediction"]).lower()
+    model_type = prediction.get("model_type") or prediction.get("input_type")
+    if model_type == "symptom":
+        wording = _COVID_SYMPTOM_SCREEN.get(label)
+        if wording is None:
+            return _result(
+                "symptom_screen_unclear",
+                _COVID_SYMPTOM_SCREEN["screen inconclusive"],
+            )
+        return _result(f"symptom_{label.replace(' ', '_')}", wording)
     if label not in COVID_LABELS:
         return _result("other", _OTHER_RESULTS.get(label, _ASSESSMENTS["unclear"]))
 
@@ -187,16 +222,21 @@ def record_answer(
 _UNSURE = re.compile(r"(not sure|unsure|maybe|no idea|idk|i (don'?t|do not) know)\b")
 _YES = re.compile(r"(yes|yeah|yep|yup|y)\b")
 _NO = re.compile(r"(no|nope|nah|n)\b")
+_ANY_YES = re.compile(r"\b(yes|yeah|yep|yup)\b")
+_ANY_NO = re.compile(r"\b(no|nope|nah|not|never|don'?t|do not|cannot|can'?t)\b")
 
 
 def parse_answer(message: str) -> str | None:
-    """Read yes / no / unsure from the start of a reply; None if it is neither."""
+    """Read yes / no / unsure from the start of a reply; None if ambiguous."""
     text = message.strip().lower().replace("’", "'")
     if "?" in text:
         return None
-    for pattern, answer in ((_UNSURE, "unsure"), (_YES, "yes"), (_NO, "no")):
-        if pattern.match(text):
-            return answer
+    if _UNSURE.match(text):
+        return None if _ANY_YES.search(text) else "unsure"
+    if _YES.match(text):
+        return None if _ANY_NO.search(text) else "yes"
+    if _NO.match(text):
+        return None if _ANY_YES.search(text) else "no"
     return None
 
 

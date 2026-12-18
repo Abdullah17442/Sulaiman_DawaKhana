@@ -43,7 +43,7 @@ MongoDB.
   Authentication                      Excluded; no registration, login,
                                       password, or JWT collections
 
-  Prediction types                    Image-based and text-based
+  Prediction types                    Image-based, text-based, and symptom-screen
 
   Conversational AI                   Gemini integration is handled by
                                       the backend
@@ -92,7 +92,7 @@ Database name: `covid_ai_chatbot`
 ### 4.1 `conversations`
 
 **Purpose:** Stores the identity and lifecycle metadata of each chatbot
-conversation.
+conversation, including saved progress for the optional COVID symptom screen.
 
   ---------------------------------------------------------------------------
   Field               BSON type                     Required Description
@@ -121,6 +121,10 @@ conversation.
   `updated_at`        Date                               Yes UTC timestamp of
                                                              the latest
                                                              activity
+
+  `covid_symptom_screening` Object                      No Screen status,
+                                                             question index,
+                                                             and binary answers
   ---------------------------------------------------------------------------
 
 Example document:
@@ -205,7 +209,7 @@ Implementation notes:
 **Purpose:** Stores the actual outputs produced by the trained COVID-19
 image-based and text-based models.
 
-Both model types use this collection. The `input_type` and `model_name`
+All model types use this collection. The `input_type` and `model_name`
 fields identify which model generated each result.
 
   -------------------------------------------------------------------------------------
@@ -223,11 +227,13 @@ fields identify which model generated each result.
   `message_id`        String / null                       No Related message, if
                                                              applicable
 
-  `input_type`        String                             Yes `image` or `text`
+  `input_type`        String                             Yes `image`, `text`,
+                                                             or `symptom`
 
   `model_name`        String                             Yes Model identifier,
-                                                             e.g. `covid_image_model`
-                                                             or `covid_text_model`
+                                                             e.g. `covid_image_model`,
+                                                             `covid_text_model`,
+                                                             or `covid_symptom_model`
 
   `model_version`     String / null                       No Version of the model used
 
@@ -271,7 +277,7 @@ Example document:
 
 Implementation notes:
 
--   `input_type` must be restricted to `image` or `text`.
+-   `input_type` must be restricted to `image`, `text`, or `symptom`.
 -   `confidence` is optional. Do not fabricate a confidence value when
     the model does not return one.
 -   If confidence is stored as a fraction, document the range as `0.0`
@@ -523,7 +529,9 @@ MongoDB collection validators.
   ----------------------------------- -----------------------------------
   `conversations`                     `conversation_id` must be non-empty
                                       and unique; timestamps must be
-                                      valid UTC dates
+                                      valid UTC dates; optional symptom
+                                      screen status, step and binary answers
+                                      must match the screen schema
 
   `messages`                          `message_id` and `conversation_id`
                                       must be non-empty; `role` must be
@@ -532,9 +540,9 @@ MongoDB collection validators.
                                       value
 
   `predictions`                       `prediction_id` must be unique;
-                                      `input_type` must be `image` or
-                                      `text`; confidence must be null or
-                                      within the documented range
+                                      `input_type` must be `image`, `text`,
+                                      or `symptom`; confidence must be null
+                                      or within the documented range
 
   `uploaded_covid_xrays`                    `file_id` must be unique; content
                                       type must be allowed; file size
@@ -559,6 +567,7 @@ messages.message_type:
 predictions.input_type:
   - image
   - text
+  - symptom
 
 uploaded_covid_xrays.storage_type:
   - temporary
@@ -593,6 +602,16 @@ contract. Do not invent separate limits in the database layer.
 5.  If associated with a conversation, the backend stores the relevant
     user and assistant messages.
 6.  FastAPI returns the prediction response.
+
+### 8.3 COVID symptom screen
+
+1.  The frontend starts a screen or submits one answer at a time through
+    the dedicated screening endpoints.
+2.  FastAPI stores the nine binary inputs and current progress on the
+    conversation document.
+3.  After all answers are provided, the symptom model generates a result.
+4.  FastAPI stores the result as `input_type: symptom`, without a
+    confidence value, and adds an assistant prediction message.
 
 ### 8.3 Chat and follow-up questions
 

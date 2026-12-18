@@ -19,6 +19,17 @@ COLLECTED_VALUE_NUMBER: dict[str, Any] = {
 COLLECTED_VALUE_SEX: dict[str, Any] = {
     "bsonType": ["string", "int", "long", "double", "null"]
 }
+COVID_SYMPTOM_FIELDS = (
+    "cough",
+    "fever",
+    "sore_throat",
+    "shortness_of_breath",
+    "head_ache",
+    "age_60_and_above",
+    "gender",
+    "abroad",
+    "contact_with_covid_positive_patient",
+)
 
 
 def _validator(required: list[str], properties: dict[str, Any]) -> dict[str, Any]:
@@ -83,6 +94,28 @@ COLLECTION_VALIDATORS: dict[str, dict[str, Any]] = {
                     "confirmation_status": {"bsonType": "string"},
                 },
             },
+            "covid_symptom_screening": {
+                "bsonType": "object",
+                "required": ["status", "step", "answers"],
+                "properties": {
+                    "status": {
+                        "bsonType": "string",
+                        "enum": ["in_progress", "completed", "cancelled"],
+                    },
+                    "step": {
+                        "bsonType": ["int", "long"],
+                        "minimum": 0,
+                        "maximum": len(COVID_SYMPTOM_FIELDS),
+                    },
+                    "answers": {
+                        "bsonType": "object",
+                        "properties": {
+                            name: {"bsonType": ["int", "long"], "enum": [0, 1]}
+                            for name in COVID_SYMPTOM_FIELDS
+                        },
+                    },
+                },
+            },
             "created_at": UTC_DATE,
             "updated_at": UTC_DATE,
         },
@@ -115,7 +148,10 @@ COLLECTION_VALIDATORS: dict[str, dict[str, Any]] = {
             "prediction_id": NON_EMPTY_STRING,
             "conversation_id": OPTIONAL_STRING,
             "message_id": OPTIONAL_STRING,
-            "input_type": {"bsonType": "string", "enum": ["image", "text"]},
+            "input_type": {
+                "bsonType": "string",
+                "enum": ["image", "text", "symptom"],
+            },
             "model_name": NON_EMPTY_STRING,
             "model_version": OPTIONAL_STRING,
             "input_reference": OPTIONAL_STRING,
