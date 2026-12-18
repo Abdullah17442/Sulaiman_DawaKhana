@@ -3,10 +3,6 @@
 from pathlib import Path
 from typing import Any
 
-import joblib
-import pandas as pd
-
-
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_TEXT_MODEL_PATH = PROJECT_ROOT / "trained_models" / "covid_text_model" / "covid(text).joblib"
 
@@ -22,11 +18,15 @@ class TextPredictionModel:
             return
         if not self.model_path.is_file():
             raise FileNotFoundError(f"Text model not found: {self.model_path}")
+        import joblib
+
         bundle = joblib.load(self.model_path)
         self.pipeline = bundle["model"]
         self.features = list(bundle["features"])
 
     def predict(self, features: dict[str, Any]) -> tuple[str, float]:
+        import pandas as pd
+
         self.load()
         missing = [name for name in self.features if name not in features]
         if missing:

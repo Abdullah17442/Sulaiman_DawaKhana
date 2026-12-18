@@ -3,9 +3,7 @@
 from pathlib import Path
 from typing import Any
 
-import torch
 from PIL import Image
-from torchvision import models, transforms
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -25,6 +23,9 @@ class ImagePredictionModel:
         if not self.model_path.is_file():
             raise FileNotFoundError(f"Image model not found: {self.model_path}")
 
+        import torch
+        from torchvision import models
+
         checkpoint = torch.load(self.model_path, map_location="cpu", weights_only=False)
         config = checkpoint.get("config", {})
         self.classes = list(checkpoint.get("classes", ["Covid", "Normal", "Viral_Pneumonia"]))
@@ -42,6 +43,9 @@ class ImagePredictionModel:
         self.model = model
 
     def predict(self, image: Image.Image) -> tuple[str, float]:
+        import torch
+        from torchvision import transforms
+
         self.load()
         tensor = transforms.Compose(
             [

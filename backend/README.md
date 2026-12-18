@@ -64,6 +64,12 @@ domain, for example `https://your-app.vercel.app`; do not include URL paths or
 use `*`. Add any Vercel preview origins that need browser access. Keep secrets
 in Render environment variables; never commit them.
 
+Render installs `requirements-render.txt`, which pins CPU-only PyTorch wheels.
+If creating a web service manually rather than using the Blueprint, use
+`pip install -r requirements-render.txt` as the build command. CPU-only
+dependencies reduce the deployment artifact; they do not guarantee that the
+image model will fit within a 512 MB instance.
+
 Render's health check uses `/api/v1/health`. MongoDB and Groq credentials are
 needed for their respective features, but not for the health check. After the
 backend is live, set Vercel's `NEXT_PUBLIC_API_BASE_URL` to the Render HTTPS

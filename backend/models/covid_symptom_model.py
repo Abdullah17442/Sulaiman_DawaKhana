@@ -4,10 +4,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-import xgboost as xgb
-
-
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 MODEL_DIRECTORY = PROJECT_ROOT / "trained_models" / "covid_symptom_model"
 DEFAULT_MODEL_PATH = MODEL_DIRECTORY / "covid_symptoms.json"
@@ -37,6 +33,8 @@ class CovidSymptomModel:
             raise FileNotFoundError(
                 f"COVID symptom model metadata not found: {self.metadata_path}"
             )
+        import xgboost as xgb
+
         metadata = json.loads(self.metadata_path.read_text(encoding="utf-8"))
         features = metadata.get("features")
         threshold = metadata.get("recommended_screening_threshold")
@@ -56,6 +54,9 @@ class CovidSymptomModel:
         self.threshold = float(threshold)
 
     def predict(self, features: dict[str, int]) -> str:
+        import numpy as np
+        import xgboost as xgb
+
         self.load()
         missing = [name for name in self.features if name not in features]
         extra = sorted(set(features) - set(self.features))
